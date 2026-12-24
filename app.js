@@ -1,0 +1,205 @@
+const $=id=>document.getElementById(id), app=$('app'), C=window.CFG||{}, demo=!!window.DEMO;
+let D=null, K=null, fs=null, cs=null, ph=null, TF=null, TC=null, ME='', busy=false, year=null;      // K = the costs file; null = no access to amounts
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'), today=()=>iso(new Date());
+const dmy=s=>s?s.split('-').reverse().map(Number).join('.'):'', nis=n=>Math.round(n).toLocaleString('he-IL')+' ₪', sum=a=>a.reduce((t,r)=>t+r.sum,0);
+const KINDS=['טיפול','תיקון','ביטוח','רישיון','דלק','כביש 6','רכישה והעברת בעלות','אחר'], BUY='רכישה והעברת בעלות';
+const st={by:'cat',f:'',cat:null,q:'',off:false}, its=c=>items(c,today());
+const who=x=>x.k==='lic'||x.k==='reg'?`${D.owners.lic}, טסט: ${D.owners.test}`:x.k==='svc'?D.owners.svc:D.owners.ins;
+const left=x=>x.now?x.name:x.lvl===1?'חסר תאריך':x.hush?'לא לחדש':x.days<0?(x.days===-1?'עבר אתמול':`עבר לפני ${-x.days} ימים`):x.days===0?'היום':x.days===1?'מחר':x.days<=60?`עוד ${x.days} ימים`:'תקין';
+const F={late:['פג תוקף',c=>its(c).some(x=>x.lvl===3&&x.k!=='svc'),1],soon:['מסתיים תוך 30 יום',c=>its(c).some(x=>x.lvl===2&&x.k!=='svc'),1],svc:['לטיפול במוסך',c=>its(c).some(x=>x.k==='svc'&&x.lvl>1),1],miss:['חסרים תאריכים',c=>its(c).some(x=>x.lvl===1),0],'':['רכבים פעילים',()=>true,0]};
+const worst=l=>l.length?l.reduce((a,b)=>b.lvl>a.lvl||(b.lvl===a.lvl&&(b.date||'9')<(a.date||'9'))?b:a):null;
+/* the order of the list: licence and insurance before service */
+const rank=c=>Math.max(0,...its(c).map(x=>x.lvl<2?x.lvl:x.k==='svc'?x.lvl:x.lvl+2));
+/* ---------- dials: 240 degrees, low on the left. Colour repeats what the text says ---------- */
+const COL=['var(--ok)','var(--mut)','var(--warn)','var(--bad)'], pt=(a,r)=>{const x=(a-90)*Math.PI/180;return (60+r*Math.cos(x)).toFixed(1)+' '+(60+r*Math.sin(x)).toFixed(1)};
+const arc=(f,t,r,c,w)=>t-f<.5?'':`<path d="M${pt(f,r)}A${r} ${r} 0 ${t-f>180?1:0} 1 ${pt(t,r)}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="butt"/>`;
+function dial(p,col,big,small,red){                                 // p: 0..1 or null (no needle); red: size of the red zone at the low end
+  const a=-120+240*Math.min(1,Math.max(0,p??0));
+  return `<svg viewBox="0 0 120 108" aria-hidden="true">${arc(-120,120,50,'var(--track)',7)}${red?arc(-120,-120+240*red,56,'var(--bad)',2.5):''}${p==null?'':arc(-120,a,50,col,7)}${[...Array(9)].map((_,i)=>`<path d="M${pt(-120+30*i,44)}L${pt(-120+30*i,i%4?41:38)}" stroke="var(--mut)" stroke-width="${i%4?1:2}"/>`).join('')}
+  ${p==null?'':`<path d="M${pt(a,40)}L${pt(a,24)}" stroke="${col}" stroke-width="3.5" stroke-linecap="round"/>`}<text x="60" y="${small?68:72}" font-size="${String(big).length>3?20:27}">${big}</text>${small?`<text class="u" x="60" y="84" font-size="12">${small}</text>`:''}</svg>`}
+/* one watched item as a gauge: how much time is left */
+function gauge(n,x,c,note=''){
+  if(!x)return `<div class="g">${dial(null,'','–','')}${n}<b>לא במעקב</b></div>`;
+  const full=x.k==='svc'?(c.svc.every||6)*30.4:365, has=x.days!=null&&!x.hush;
+  const d=has?dial(x.days/full,COL[x.lvl],Math.abs(x.days),x.days<0?'איחור':'ימים',30/full):x.now?dial(0,COL[x.lvl],'!',''):dial(null,'',x.hush?'–':'?','');
+  return `<div class="g">${d}${n}<b class="t${x.lvl}">${x.now||x.hush||!x.date?esc(left(x)):`<bdi>${dmy(x.date)}</bdi>`}</b>${note}</div>`}
+const TRAIL='<svg viewBox="0 0 32 24" aria-hidden="true"><path d="M2 5h21v10H2zM23 14h7" fill="none" stroke="#262E40" stroke-width="2.5"/><circle cx="12" cy="18" r="3.5" fill="#262E40"/></svg>';
+const logo=(c,xl='')=>{const b=c.brand||'',u=D.logos?.[b];return `<div class="logo ${xl}">${/^data:image\/(png|jpeg|webp);base64,[\w+/=]+$/.test(u||'')?`<img src="${u}" alt="${esc(b)}">`:c.cat==='נגררים'?TRAIL:esc((b||c.model).slice(0,1))}</div>`};
+/* a small bookmark in the vehicle's colour, taken from the first colour word */
+const PAINT={'לבן':'#FFFFFF','שחור':'#23262D','אדום':'#C8202F','כחול':'#1F5FBF','תכלת':'#7DB9E8','כסף':'#B4BCC6','כסוף':'#B4BCC6','אפור':'#7C838D','בז\'':'#DCC9A3','ירוק':'#2F8F4E','צהוב':'#F2C230','כתום':'#E9782B','חום':'#7A5236','זהב':'#C9A24B','בורדו':'#7B1E32','סגול':'#6D4AA0'};
+const paint=c=>Object.keys(PAINT).map(k=>[(c.color||'').indexOf(k),k]).filter(x=>x[0]>=0).sort((a,b)=>a[0]-b[0])[0]?.[1]||'';
+const mark=c=>{const k=paint(c);return `<svg class="mk" viewBox="0 0 16 30" role="img" aria-label="${k?'צבע '+esc(c.color):'צבע לא רשום'}"><path d="M1 0V28L8 22L15 28V0" fill="${PAINT[k]||'none'}" stroke="#5C6B89" stroke-width="1.2" stroke-linejoin="round" ${k?'':'stroke-dasharray="3 2"'}/></svg>`};
+const name=c=>c.nick||c.model, what=c=>[c.nick?c.model:'',c.color].filter(Boolean).map(esc).join(', ');
+const ins1=l=>worst(l.filter(x=>x.k!=='lic'&&x.k!=='reg'&&x.k!=='svc')), get=(l,k)=>l.find(x=>x.k===k);
+function tile(c){const l=its(c),m=level(c,today());return `<button class="car r${m}" data-id="${esc(c.id)}">${mark(c)}<div class="ch">${logo(c)}<div><div class="nm">${esc(name(c))}</div><div class="sub">${what(c)}</div><div class="sub">${c.driver?'נהג: '+esc(c.driver):'נהג לא רשום'}</div></div><span class="pl">${esc(c.id)}</span></div>
+  ${c.off?'<div class="sub">ירד מהכביש</div>':`<div class="gs">${(r=>gauge(r?'רישיון (משרד התחבורה)':'רישיון וטסט',r||get(l,'lic'),c))(get(l,'reg'))}${gauge('ביטוח',ins1(l),c)}${gauge('טיפול',get(l,'svc'),c)}</div>`}</button>`}
+function home(){
+  const act=D.cars.filter(c=>!c.off), q=st.q.trim(), dig=q.replace(/\D/g,''), pool=st.off?D.cars.filter(c=>c.off):act.filter(F[st.f][1]);
+  const hit=pool.filter(c=>!q||[c.nick,c.model,c.color,c.driver,c.id].join(' ').toLowerCase().includes(q.toLowerCase())||(dig&&c.id.replace(/\D/g,'').includes(dig)))
+    .sort((a,b)=>rank(b)-rank(a)||(worst(its(a))?.date||'9').localeCompare(worst(its(b))?.date||'9'));
+  const cats=[...D.cats,''].filter(k=>D.cars.some(c=>c.cat===k&&(st.off||!c.off))), rows=hit.filter(c=>st.cat==null||c.cat===st.cat), ok=act.filter(c=>level(c,today())===0).length, N=k=>act.filter(F[k][1]).length;
+  const gk=c=>st.by==='color'?paint(c):st.by==='nick'?(c.nick?'עם כינוי':'עוד בלי כינוי'):c.cat, groups=st.by==='cat'?cats:st.by==='nick'?['עם כינוי','עוד בלי כינוי']:[...new Set(rows.map(gk))].sort((a,b)=>!a-!b||rows.filter(c=>gk(c)===a).length-rows.filter(c=>gk(c)===b).length);
+  if(st.by==='nick')rows.sort((a,b)=>name(a).localeCompare(name(b),'he'));
+  const small=(k,col)=>{const n=N(k);return `<button class="dial" data-f="${k}" aria-pressed="${!st.off&&st.f===k}">${dial(act.length?n/act.length:0,n?col:'var(--ok)',n,'רכבים')}${F[k][0]}</button>`};
+  app.innerHTML=`<div class="clu">${small('late','var(--bad)')}${small('soon','var(--warn)')}<button class="dial big" data-f="" aria-pressed="${!st.off&&!st.f}">${dial(act.length?ok/act.length:0,'var(--ok)',ok,`מתוך ${act.length}`)}רכבים תקינים</button>${small('svc','var(--warn)')}${small('miss','var(--blue)')}</div>
+  <div class="flt"><input id="q" type="search" placeholder="כינוי, צבע, נהג או מספר" aria-label="חיפוש" value="${esc(st.q)}"><div class="chips"><button data-c="*" aria-pressed="${st.cat==null}">כל הקטגוריות</button>${cats.map(k=>`<button data-c="${esc(k)}" aria-pressed="${st.cat===k}">${esc(k)||'ללא קטגוריה'} (${hit.filter(c=>c.cat===k).length})</button>`).join('')}</div>
+  <label class="by">סידור <select id="by">${Object.entries({cat:'לפי קטגוריה',color:'לפי צבע',nick:'לפי כינוי'}).map(([k,t])=>`<option value="${k}" ${st.by===k?'selected':''}>${t}</option>`).join('')}</select></label>
+  <button class="lnk" id="off">${st.off?'חזרה לרכבים הפעילים':`ירדו מהכביש (${D.cars.length-act.length})`}</button><button class="btn" id="add">רכב חדש</button></div>
+  ${groups.map(k=>{const g=rows.filter(c=>gk(c)===k),bad=g.filter(c=>level(c,today())>1).length;return g.length?`<section><div class="cat"><h2>${st.by==='color'&&k?`<i class="sw" style="background:${PAINT[k]}"></i>`:''}${esc(k)||(st.by==='color'?'צבע לא רשום':'ללא קטגוריה')}</h2><span class="cnt">${g.length===1?'רכב אחד':g.length+' רכבים'}${bad?bad===1?', אחד דורש טיפול':`, ${bad} דורשים טיפול`:''}</span></div><div class="grid">${g.map(tile).join('')}</div></section>`:''}).join('')||'<p>אין רכבים שמתאימים לסינון.</p>'}`;
+  app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{st.f=b.dataset.f;st.off=false;st.cat=null;home()});
+  app.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{st.cat=b.dataset.c==='*'?null:b.dataset.c;home()});
+  app.querySelectorAll('.car').forEach(b=>b.onclick=()=>location.hash=b.dataset.id);
+  $('q').oninput=e=>{st.q=e.target.value;const p=e.target.selectionStart;home();$('q').focus();$('q').setSelectionRange(p,p)};
+  $('by').onchange=e=>{st.by=e.target.value;home();$('by').focus()};
+  $('off').onclick=()=>{st.off=!st.off;st.cat=null;home()};$('add').onclick=()=>editCar(null);
+}
+const shotTx=s=>s.lvl===1?'עוד לא צולם':s.lvl===3?(s.k==='tyre'?'היה צריך להצטלם עד '+dmy(s.due):'חסר צילום של סוף החודש האחרון'):s.k==='tyre'?'הבא עד '+dmy(s.due):'יש צילום לחודש האחרון';
+const shotTag=s=>`<span class="tag t${s.lvl}">${shotTx(s)}</span>`;
+/* smaller picture, always JPEG; this also drops the location stored in the original */
+async function shrink(file){
+  let b;try{b=await createImageBitmap(file,{imageOrientation:'from-image'})}catch(e){throw new Error('הקובץ הזה לא נפתח כתמונה. כדאי לשלוח JPG או PNG')}
+  const k=Math.min(1,1600/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.round(b.width*k);c.height=Math.round(b.height*k);c.getContext('2d').drawImage(b,0,0,c.width,c.height);
+  return new Promise(ok=>c.toBlob(ok,'image/jpeg',.82))}
+function addPhoto(c,kind){
+  const f=form('הוספת תמונה',sel('kind','מה מצולם',Object.values(KIND),KIND[kind||'car'])+inp('date','תאריך הצילום',today(),'type="date" required')+inp('file','תמונה','','wide type="file" accept="image/*" required')+inp('km','קילומטראז\' שמופיע בצילום','','wide inputmode="numeric"'),async v=>{
+    const k=Object.keys(KIND).find(x=>KIND[x]===v.kind),km=num(v.km);past(v.date);if(!v.file?.size)throw new Error('לא נבחרה תמונה');if(k==='dash'&&!km)throw new Error('בצילום של לוח המחוונים צריך לכתוב את הקילומטראז\'');
+    if(km&&c.km&&km<c.km&&v.date>=(c.kmAt||''))throw new Error(`הקילומטראז' נמוך מהאחרון שנרשם (${c.km.toLocaleString('he-IL')})`);
+    const src=await ph.put(await shrink(v.file),`${c.id}_${v.date}_${k}.jpg`);
+    return [null,null,{add:{i:crypto.randomUUID?.()||Date.now()+'-'+Math.random(),v:c.id,date:v.date,kind:k,...(km?{km}:{}),src}}]});
+  const w=()=>f.elements.km.closest('label').hidden=f.elements.kind.value!==KIND.dash;f.elements.kind.onchange=w;w();
+}
+function loadPics(){app.querySelectorAll('img[data-p]').forEach(async m=>{const p=(D.photos||[]).find(x=>x.i===m.dataset.p);try{m.src=await ph.url(p.src)}catch(e){m.alt='התמונה לא נטענה'}})}
+function photosPage(){
+  const P=D.photos||[],l=D.cars.filter(c=>!c.off).map(c=>[c,shots(c,P,today())]),n=l.filter(x=>x[1].some(s=>s.lvl)).length;
+  app.innerHTML=`<div class="top"><h2>מעקב צילומים</h2><span class="cnt">${n?`חסר צילום ב-${n} רכבים`:'כל הצילומים מעודכנים'}</span></div><p class="sub">צמיגים: פעם ב-3 חודשים. לוח מחוונים: בסוף כל חודש.</p>
+  ${[...D.cats,''].map(k=>{const g=l.filter(x=>x[0].cat===k);return g.length?`<div class="cat"><h2>${esc(k)||'ללא קטגוריה'}</h2></div><div class="box">${g.map(([c,s])=>`<div class="it ph">${mark(c)}<div><button class="lnk nm" data-id="${esc(c.id)}">${esc(name(c))}</button><div class="sub">${esc([c.nick?c.model:'',c.driver||'נהג לא רשום'].filter(Boolean).join(', '))}</div></div><span class="pl">${esc(c.id)}</span>${s.map(x=>`<div class="sh"><div class="sub">${KIND[x.k]}${x.last?' · '+dmy(x.last):''}</div>${shotTag(x)}</div>`).join('')}</div>`).join('')}</div>`:''}).join('')}`;
+  app.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>location.hash=b.dataset.id);
+}
+/* the history of contracts; an amount appears only for someone who has the costs file */
+const cState=k=>k.off?'בוטל':k.from>today()?'עתידי':!k.to?'':k.to<today()?'הסתיים':'בתוקף';
+function contractsBox(id){
+  const l=(D.contracts||[]).filter(k=>k.v===id).sort((a,b)=>(b.from||b.to).localeCompare(a.from||a.to)),ty=[...new Set(l.map(k=>k.type))].sort(),amt=k=>K.rows.find(r=>r.i===k.i)?.sum;
+  if(!l.length)return '<section class="box"><h3>היסטוריית חוזים</h3><p class="sub">לא נרשמו חוזים.</p></section>';
+  return `<section class="box"><div class="top"><h3>היסטוריית חוזים (${l.length})</h3><select id="ct" aria-label="סוג חוזה"><option value="">כל הסוגים</option>${ty.map(x=>`<option>${esc(x)}</option>`).join('')}</select></div><div class="scr"><table id="ctb"><thead><tr><th>סוג</th><th>מתאריך</th><th>עד תאריך</th><th>מצב</th><th>חברה</th><th>מספר</th>${K?'<th>סכום</th>':''}</tr></thead><tbody>${l.map(k=>`<tr data-ty="${esc(k.type)}"><td>${esc(k.type)}</td><td class="n">${dmy(k.from)}</td><td class="n">${dmy(k.to)}</td><td>${cState(k)?`<span class="tag ${cState(k)==='בתוקף'?'on':''}">${cState(k)}</span>`:''}</td><td>${esc(k.by)}</td><td><bdi>${esc(k.ref)}</bdi></td>${K?`<td class="n">${amt(k)!=null?nis(amt(k)):'–'}</td>`:''}</tr>`).join('')}</tbody></table></div></section>`}
+/* what the manufacturer recommends: advice next to the dial, every number with its source */
+const QT={official:'יצרן',secondary:'מדריך מקצועי',weak:'לאימות במוסך'};
+const every=i=>[i.km?`${i.km.toLocaleString('he-IL')} ק"מ`:'',i.months?(i.months%12?`${i.months} חודשים`:i.months===12?'שנה':i.months===24?'שנתיים':`${i.months/12} שנים`):''].filter(Boolean).join(' או ');
+function planBox(c){
+  if(c.off||c.svc?.every===0)return '';const l=c.plan||[],late=l.filter(i=>beltDue(c,i,today()));
+  return `<section class="box"><h3>טיפולים לפי היצרן</h3>${late.map(i=>`<p class="t3"><b>רצועת תזמון:</b> לפי ${i.q==='weak'?'מקור לא ודאי':'ההמלצה'} (${every(i)}) המועד כבר עבר. לא מצאתי רישום של החלפה, לבדוק מול המוסך.</p>`).join('')}
+  ${l.length?`<div class="scr"><table id="plan"><thead><tr><th>מה</th><th>כל כמה זמן</th><th>הערה</th><th>מקור</th></tr></thead><tbody>${l.map(i=>`<tr><td>${esc(i.name)}</td><td>${every(i)}</td><td>${esc(i.note)}</td><td><a href="${esc(i.src)}" target="_blank" rel="noopener">${QT[i.q]}</a></td></tr>`).join('')}</tbody></table></div><p class="sub">המוקדם מבין השניים. באבק, בחום ובנסיעות קצרות כדאי להקדים. זו המלצה בלבד, שעון הטיפול למעלה פועל לפי הנוהל שלכם.</p>`:'<p class="sub">לא נמצאו נתוני יצרן אמינים לדגם הזה. אפשר לקחת אותם מספר הרכב.</p>'}<p class="sub"><b>צמיגים:</b> <a href="https://he.wikisource.org/wiki/תקנות_התעבורה" target="_blank" rel="noopener">לפי התקנות</a> עומק החריצים הוא 2 מ"מ לפחות. מתמונה אי אפשר למדוד, צריך מד עומק.</p></section>`}
+const FN={nick:'כינוי',contract:'חוזה',photo:'תמונה',new:'רכב חדש',model:'דגם',brand:'יצרן',cat:'קטגוריה',off:'ירד מהכביש',driver:'נהג',color:'צבע',lic:'תוקף רישיון',ins:'ביטוחים',svc:'טיפול',test:'טסט אחרון',km:'קילומטראז\'',hush:'לא לחדש',note:'הערה',link:'תיקיית מסמכים',cost:'עלות'};
+const show=(k,v)=>v==null||v===''?'ריק':k==='contract'?`${v.type} עד ${dmy(v.to)}`:k==='photo'?`${KIND[v.kind]} ${dmy(v.date)}${v.km?', '+v.km.toLocaleString('he-IL')+' ק"מ':''}`:k==='cost'?`${v.kind} ${dmy(v.date)}, ${nis(v.sum)}`:k==='ins'?Object.entries(v).map(([a,b])=>a+' '+dmy(b)).join(', ')||'ריק':k==='svc'?[v.state,v.last&&'אחרון '+dmy(v.last),v.note].filter(Boolean).join(', ')||'ריק':k==='hush'?(v.length?'כן':'לא'):v===true?'כן':v===false?'לא':/^\d{4}-\d\d-\d\d$/.test(v)?dmy(v):String(v);
+function card(id){
+  const c=D.cars.find(x=>x.id===id);if(!c){location.hash='';return}
+  const l=its(c), rows=K?K.rows.filter(r=>r.v===id).sort((a,b)=>b.date.localeCompare(a.date)):[], log=[...D.log,...(K?K.log:[])].filter(x=>x.id===id).sort((a,b)=>b.at.localeCompare(a.at)), s=c.svc||{};
+  app.innerHTML=`<button class="lnk" id="back">לכל הרכבים</button><div class="top"><div class="who">${mark(c)}${logo(c,'xl')}<div><h2>${esc(name(c))}</h2><span class="pl">${esc(c.id)}</span> <span class="sub">${c.nick?esc(c.model)+' ':''}${c.driver?'נהג: '+esc(c.driver):''}${c.off?' ירד מהכביש':''}</span></div></div>
+  <div class="acts">${c.off?'':'<button class="btn" id="renew">חידוש רישיון או ביטוח</button><button class="btn" id="svc">טיפול במוסך</button>'}${K?'<button class="btn g0" id="cost">הוספת עלות</button>':''}<button class="btn g0" id="edit">עריכה</button></div></div>
+  <section class="box"><h3>תוקף וטיפולים</h3>${l.length?`<div class="gs xl">${l.map(x=>gauge(esc(x.now?'טיפול':x.name),x,c,`<div>באחריות ${esc(who(x))}</div>`)).join('')}</div>`:'<p class="sub">הרכב ירד מהכביש, ולכן אין מעקב.</p>'}</section>
+  <section class="box"><h3>פרטי הרכב</h3><dl>${[['קטגוריה',esc(c.cat)],['צבע',esc(c.color)],['שנת ייצור',esc(c.year||'')],['מנוע ודלק',esc([c.engine,c.fuel].filter(Boolean).join(', '))],['מידת צמיגים',c.tyre?`<bdi>${esc(c.tyre)}</bdi>`:''],['קילומטראז\'',c.km?`<bdi class="odo">${Number(c.km).toLocaleString('he-IL')}</bdi>`:''],['טיפול אחרון',s.last?dmy(s.last):''],['מה נעשה',esc(s.note)],['טסט אחרון',dmy(c.test)],['משרד התחבורה',c.gov?`רישיון עד ${dmy(c.gov.lic)}, טסט אחרון ${dmy(c.gov.test)} (נבדק ${dmy(c.gov.at)})`:''],['הערה',esc(c.note)],['מסמכים',/^https:\/\//.test(c.link)?`<a href="${esc(c.link)}" target="_blank" rel="noopener">פתיחת התיקייה</a>`:'']].map(([a,b])=>`<dt>${a}</dt><dd>${b||'<span class="sub">לא רשום</span>'}</dd>`).join('')}</dl></section>
+  <section class="box"><div class="top"><h3>תמונות</h3><button class="btn g0" id="photo">הוספת תמונה</button></div>${shots(c,D.photos||[],today()).map(s=>`<div class="it"><div>${KIND[s.k]}</div>${shotTag(s)}<button class="lnk" data-shot="${s.k}">הוספת צילום</button></div>`).join('')}
+  <div class="pics">${(D.photos||[]).filter(p=>p.v===id).sort((a,b)=>b.date.localeCompare(a.date)).map(p=>`<figure><button data-big="${esc(p.i)}" aria-label="הגדלת התמונה"><img data-p="${esc(p.i)}" alt="${KIND[p.kind]} ${dmy(p.date)}"></button><figcaption>${KIND[p.kind]}, ${dmy(p.date)}${p.km?`<br>${p.km.toLocaleString('he-IL')} ק"מ`:''} <button class="lnk" data-delp="${esc(p.i)}">מחיקה</button></figcaption></figure>`).join('')}</div></section>
+  ${planBox(c)}
+  ${contractsBox(id)}
+  ${K?`<section class="box"><h3>עלויות</h3>${rows.length?`<div class="scr"><table><thead><tr><th>תאריך</th><th>סוג</th><th>פירוט</th><th>סכום</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td class="n">${dmy(r.date)}</td><td>${esc(r.kind)}</td><td>${esc(r.what)}${r.check?` <span class="tag">${esc(r.check)}</span>`:''}</td><td class="n">${nis(r.sum)}</td><td><button class="lnk" data-del="${esc(r.i)}" aria-label="מחיקת העלות" title="מחיקה">✕</button></td></tr>`).join('')}</tbody><tfoot><tr><td colspan="3">סך הכול</td><td class="n">${nis(sum(rows))}</td><td></td></tr></tfoot></table></div>`:'<p class="sub">לא נרשמו עלויות.</p>'}</section>`:''}
+  <section class="box"><h3>היסטוריית שינויים</h3>${log.map(x=>`<div class="it"><div>${FN[x.field]||esc(x.field)}: ${esc(show(x.field,x.old))} ← ${esc(show(x.field,x.new))}</div><span class="sub">${esc(x.who)}, ${new Date(x.at).toLocaleDateString('he-IL')}</span></div>`).join('')||'<p class="sub">עוד לא נעשו שינויים בדשבורד.</p>'}</section>`;
+  $('back').onclick=()=>location.hash='';$('edit').onclick=()=>editCar(c);if(!c.off){$('renew').onclick=()=>renew(c);$('svc').onclick=()=>service(c)}if(K)$('cost').onclick=()=>addCost(c);
+  if($('ct'))$('ct').onchange=e=>document.querySelectorAll('#ctb tbody tr').forEach(r=>r.hidden=!!e.target.value&&r.dataset.ty!==e.target.value);
+  $('photo').onclick=()=>addPhoto(c);app.querySelectorAll('[data-shot]').forEach(b=>b.onclick=()=>addPhoto(c,b.dataset.shot));loadPics();
+  app.querySelectorAll('[data-big]').forEach(b=>b.onclick=()=>{const d=$('dlg');d.innerHTML=`<img class="bigp" alt=""><div class="acts"><button class="btn g0">סגירה</button></div>`;d.querySelector('img').src=b.querySelector('img').src;d.querySelector('button').onclick=()=>d.close();d.showModal()});
+  app.querySelectorAll('[data-delp]').forEach(b=>b.onclick=()=>{const p=D.photos.find(x=>x.i===b.dataset.delp);form('מחיקת תמונה',`<p class="w">${KIND[p.kind]}, ${dmy(p.date)}. הקילומטראז' שנרשם ממנה לא ישתנה.</p>`,()=>[null,null,{del:p.i}],'מחיקה')});
+  app.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const r=rows.find(x=>x.i===b.dataset.del);form('מחיקת עלות',`<p class="w">${esc(r.kind)}, ${dmy(r.date)}, ${nis(r.sum)}</p>`,()=>[null,{del:r.i}],'מחיקה')});
+}
+function costs(){
+  if(!K){location.hash='';return}
+  const ys=[...new Set([today().slice(0,4),...K.rows.map(r=>r.date.slice(0,4))])].sort().reverse();year=ys.includes(year)?year:today().slice(0,4);
+  const all=K.rows.filter(r=>r.date.startsWith(year)), run=all.filter(r=>r.kind!==BUY), buy=sum(all)-sum(run);
+  const by=KINDS.map(k=>[k,sum(run.filter(r=>r.kind===k))]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]), mk=Math.max(1,...by.map(x=>x[1]));
+  const mo=[...Array(12)].map((_,m)=>sum(run.filter(r=>+r.date.slice(5,7)===m+1))), mm=Math.max(1,...mo);
+  const car=D.cars.map(c=>[c,run.filter(r=>r.v===c.id)]).filter(x=>x[1].length).sort((a,b)=>sum(b[1])-sum(a[1]));
+  const chk=all.filter(r=>r.check);
+  const none=['טיפול','תיקון','דלק','כביש 6'].filter(k=>!all.some(r=>r.kind===k));
+  app.innerHTML=`<div class="top"><h2>עלויות</h2><label>שנה <select id="yr">${ys.map(y=>`<option ${y===year?'selected':''}>${y}</option>`).join('')}</select></label></div>
+  <div class="cols"><section class="box"><h3>עלות שוטפת ב-${year}</h3><div class="bigs">${nis(sum(run))}</div>${buy?`<p class="sub">לא כולל רכישה והעברת בעלות: ${nis(buy)}</p>`:''}${chk.length?`<p class="sub">${chk.length} רישומים מסומנים לבדיקה, בסך ${nis(sum(chk))}. הסימון מופיע בכרטיס הרכב.</p>`:''}${none.length?`<p class="sub">לא נרשמו השנה: ${none.join(', ')}.</p>`:''}
+  <div class="bars">${by.map(([k,n])=>`<span>${k}</span><div class="tr"><i style="width:${n/mk*100}%"></i></div><b class="n">${nis(n)}</b>`).join('')}</div></section>
+  <section class="box"><h3>לפי חודש התשלום</h3><div class="cols12">${mo.map((n,m)=>`<div class="mo" tabindex="0" aria-label="חודש ${m+1}: ${nis(n)}"><em>${nis(n)}</em><i style="height:${n/mm*115}px"></i><span>${m+1}</span></div>`).join('')}</div><p class="sub">ביטוח ורישיון נרשמים בחודש שבו התחילו.</p></section></div>
+  <section class="box"><h3>לפי רכב</h3><div class="scr"><table><thead><tr><th>רכב</th><th>ביטוח</th><th>רישיון</th><th>טיפולים ותיקונים</th><th>אחר</th><th>סך הכול</th></tr></thead><tbody>${car.map(([c,r])=>{const g=(...k)=>sum(r.filter(x=>k.includes(x.kind))),a=g('ביטוח'),b=g('רישיון'),t=g('טיפול','תיקון');return `<tr><td><button class="lnk" data-id="${esc(c.id)}">${esc(name(c))}</button> <bdi class="sub">${esc(c.id)}</bdi></td>${[a,b,t,sum(r)-a-b-t].map(n=>`<td class="n">${n?nis(n):'–'}</td>`).join('')}<td class="n"><b>${nis(sum(r))}</b></td></tr>`}).join('')}</tbody></table></div></section>`;
+  $('yr').onchange=e=>{year=e.target.value;costs()};app.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>location.hash=b.dataset.id);
+}
+
+/* ---------- forms: make(values) returns [change to the vehicle or null, change to the costs or null] ---------- */
+const inp=(n,l,v='',a='')=>`<label ${a.includes('wide')?'class="w"':''}>${l}<input name="${n}" value="${esc(v)}" ${a.replace('wide','')}></label>`;
+const sel=(n,l,o,v)=>`<label>${l}<select name="${n}">${o.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`;
+const money=l=>K?inp('sum',l,'','inputmode="decimal"'):'';
+const num=s=>{s=String(s??'').replace(/[,\s₪]/g,'');if(!s)return null;const n=Number(s);if(!Number.isFinite(n)||n<=0)throw new Error('צריך להזין מספר גדול מאפס');return n};
+const past=d=>{if(d>today())throw new Error('התאריך עוד לא הגיע');return d};
+const row=(c,date,kind,what,s)=>s==null?null:{add:{i:crypto.randomUUID?.()||Date.now()+'-'+Math.random(),v:c.id,date,kind,what,sum:s}};
+function form(title,body,make,ok='שמירה'){
+  const d=$('dlg');d.innerHTML=`<form><h3>${title}</h3><div class="g2">${body}</div><p class="er" role="alert"></p><div class="acts"><button class="btn" type="submit">${ok}</button><button class="btn g0" type="button" id="no">ביטול</button></div></form>`;
+  const f=d.querySelector('form'),b=f.querySelector('[type=submit]');$('no').onclick=()=>d.close();let mk=null,carDone=false;
+  f.onsubmit=async e=>{e.preventDefault();if(busy)return;const er=f.querySelector('.er');er.textContent='';
+    busy=b.disabled=true;
+    try{if(!carDone)mk=await make(Object.fromEntries(new FormData(f)),f)}catch(x){er.textContent=x.message;busy=b.disabled=false;return}
+    try{if(mk[0]&&!carDone){D=await save(fs,changeCar,mk[0],ME);carDone=true}
+      if(mk[2])D=await save(fs,changePhoto,mk[2],ME);
+      if(mk[1])K=await save(cs,changeCost,mk[1],ME);
+      d.close();toast('נשמר');if(mk[0]&&mk[0].id==null)location.hash=mk[0].patch.id;else route()}
+    catch(x){if(x instanceof Conflict){await load().catch(()=>{});d.close();route();toast(x.message)}else er.textContent=(carDone?'פרטי הרכב נשמרו, אבל העלות לא. ':'')+x.message}
+    finally{busy=b.disabled=false}};
+  d.showModal();return f;
+}
+function renew(c){
+  const w=worst(its(c).filter(x=>x.k!=='svc'&&x.k!=='reg')), names=['רישיון',...INS.map(n=>'ביטוח '+n)];
+  const cur=n=>n==='רישיון'?c.lic:c.ins[n.slice(6)], nxt=n=>cur(n)?addMonths(cur(n),12):'';
+  const first=w?(w.k==='lic'?'רישיון':'ביטוח '+w.k):'רישיון';
+  const f=form('חידוש רישיון או ביטוח',sel('t','מה חודש',names,first)+inp('until','בתוקף עד',nxt(first),'type="date" required')+money('עלות, אם ידועה')+inp('paid','תאריך התשלום',today(),'type="date" required')+inp('by','חברה')+inp('ref','מספר פוליסה או מסמך'),v=>{
+    if(cur(v.t)&&v.until<=cur(v.t))throw new Error('התוקף החדש צריך להיות אחרי התוקף הקיים, '+dmy(cur(v.t)));
+    const lic=v.t==='רישיון',k=lic?'lic':v.t.slice(6),p=lic?{lic:v.until}:{ins:{...c.ins,[k]:v.until}};if((c.hush||[]).includes(k))p.hush=c.hush.filter(x=>x!==k);
+    const name=lic?'רישיון רכב':v.t,pay=row(c,v.paid,lic?'רישיון':'ביטוח',name,num(v.sum)),i=pay?pay.add.i:crypto.randomUUID?.()||Date.now()+'-'+Math.random(),d=new Date((cur(v.t)||today())+'T12:00');if(cur(v.t))d.setDate(d.getDate()+1);
+    return [{id:c.id,base:structuredClone(c),patch:p,contract:{i,v:c.id,type:name,from:cur(v.t)?iso(d):today(),to:v.until,by:v.by.trim(),ref:v.ref.trim(),off:false}},pay]});
+  f.elements.t.onchange=e=>f.elements.until.value=nxt(e.target.value);
+}
+function service(c){
+  const s=c.svc||{};
+  form('טיפול במוסך',sel('state','מה המצב',['טיפול בוצע','צריך טיפול','בטיפול'],s.state==='צריך טיפול'?'בטיפול':'טיפול בוצע')+inp('date','תאריך',today(),'type="date" required')+inp('km','קילומטראז\'','','inputmode="numeric"')+inp('note','מה נעשה או מה צריך','','wide')+money('עלות, אם ידועה'),v=>{
+    past(v.date);const done=v.state==='טיפול בוצע',n=num(v.sum),km=num(v.km);
+    return [{id:c.id,base:structuredClone(c),patch:{...(km?{km}:{}),svc:{...s,state:done?'':v.state,note:v.note.trim()||(done?'':s.note)||'',last:done&&v.date>(s.last||'')?v.date:s.last}}},row(c,v.date,'טיפול',v.note.trim()||'טיפול',n)]});
+}
+function addCost(c){form('הוספת עלות',sel('kind','סוג',KINDS,'תיקון')+inp('date','תאריך',today(),'type="date" required')+inp('sum','סכום','','inputmode="decimal" required')+inp('what','פירוט'),v=>[null,row(c,past(v.date),v.kind,v.what.trim(),num(v.sum))])}
+function editCar(c){
+  const x=c||{id:'',nick:'',model:'',brand:'',cat:D.cats[0],driver:'',color:'',lic:'',ins:{},svc:{last:'',every:6,state:'',note:''},test:'',hush:[],note:'',link:'',off:false}, EV={'כל 6 חודשים':6,'כל 12 חודשים':12,'בלי מעקב':0}, dt='type="date"';
+  form(c?'עריכת רכב':'רכב חדש',(c?'':inp('id','מספר רישוי','','required placeholder="12-345-67"'))+inp('nick','כינוי',x.nick||'','maxlength="30" placeholder="למשל: הטנדר האדום"')+inp('model','דגם',x.model,'required')+sel('brand','יצרן',['',...Object.keys(D.logos||{}).sort(),...(x.brand&&!D.logos?.[x.brand]?[x.brand]:[])],x.brand||'')+inp('driver','נהג',x.driver)+sel('cat','קטגוריה',x.cat?D.cats:['',...D.cats],x.cat)+inp('color','צבע',x.color)+inp('lic','תוקף רישיון',x.lic,dt)+INS.map((n,i)=>inp('ins'+i,'ביטוח '+n,x.ins[n]||'',dt)).join('')+inp('last','טיפול אחרון',x.svc.last,dt)+sel('every','תדירות טיפול',Object.keys(EV),Object.keys(EV).find(k=>EV[k]===x.svc.every))+inp('test','טסט אחרון',x.test,dt)+inp('km','קילומטראז\'',x.km??'','inputmode="numeric"')+inp('link','קישור לתיקיית המסמכים',x.link,'wide type="url"')+inp('note','הערה',x.note,'wide')
+   +`<label class="ck w"><input type="checkbox" name="nolic" ${x.hush.includes('lic')?'checked':''}>הרישיון לא מחודש בכוונה, בלי התראה</label><label class="ck w"><input type="checkbox" name="off" ${x.off?'checked':''}>הרכב ירד מהכביש</label>`,v=>{
+    if(v.link&&!/^https:\/\//.test(v.link))throw new Error('הקישור צריך להתחיל ב-https://');
+    const p={nick:v.nick.trim(),model:v.model.trim(),brand:v.brand,driver:v.driver.trim(),cat:v.cat,color:v.color.trim(),lic:v.lic,ins:{},km:num(v.km),svc:{...x.svc,last:v.last,every:EV[v.every]},test:v.test,link:v.link,note:v.note.trim(),off:!!v.off,hush:[...x.hush.filter(k=>k!=='lic'),...(v.nolic?['lic']:[])]};
+    INS.forEach((n,i)=>{if(v['ins'+i])p.ins[n]=v['ins'+i]});if(same(Object.entries(p.ins).sort(),Object.entries(x.ins).sort()))p.ins=x.ins;
+    if(c)return [{id:c.id,base:structuredClone(c),patch:p},null];
+    const g=v.id.replace(/\D/g,'');if(![7,8].includes(g.length))throw new Error('מספר רישוי הוא 7 או 8 ספרות');
+    return [{id:null,patch:{id:g.length===7?`${g.slice(0,2)}-${g.slice(2,5)}-${g.slice(5)}`:`${g.slice(0,3)}-${g.slice(3,5)}-${g.slice(5)}`,...p}},null]});
+}
+
+/* ---------- start ---------- */
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,5000)}
+function route(){const h=decodeURIComponent(location.hash.slice(1));document.querySelectorAll('[data-go]').forEach(b=>b.dataset.go===h?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));h==='costs'?costs():h==='photos'?photosPage():h?card(h):home()}
+addEventListener('hashchange',()=>{if(D){route();scrollTo(0,0)}});document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>location.hash=b.dataset.go);
+async function load(){
+  const r=await fs.read();let k=null;if(cs)try{k=await cs.read()}catch(e){if(![403,404].includes(e.status))throw e;cs=null}
+  D=r.doc;TF=r.tag;K=k&&k.doc;TC=k&&k.tag;$('navc').hidden=!K;
+  $('asof').textContent=demo?`טיוטה. הנתונים מאודו, נכון ל-${dmy(D.asof)}. שינויים לא נשמרים אחרי סגירת הדף`:'עודכן '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});
+}
+async function poll(){if(busy||document.hidden||$('dlg').open)return;try{if(await fs.tag()!==TF||(cs&&await cs.tag()!==TC)){await load();if(!$('dlg').open)route()}}catch(e){$('asof').textContent='אין חיבור לשרפוינט, ייתכן שהנתונים לא עדכניים'}}
+function gate(m,login){app.innerHTML=`<div class="box"><p>${esc(m)}</p>${login?'<button class="btn" id="login">כניסה עם Microsoft</button>':''}</div>`;if(login)$('login').onclick=login}
+async function start(){
+  if(demo){fs=demoStore(DEMO.fleet);cs=DEMO.costs?demoStore(DEMO.costs):null;ph=demoPhotos();ME='טיוטה';await load();return route()}
+  if(!C.fleetId)return gate('הדשבורד עוד לא חובר לקובץ הנתונים.');
+  const m=new msal.PublicClientApplication({auth:{clientId:C.clientId,authority:'https://login.microsoftonline.com/'+C.tenantId,redirectUri:C.redirectUri},cache:{cacheLocation:'localStorage'}}),go=()=>m.loginRedirect({scopes:C.scopes});
+  try{await m.initialize();const r=await m.handleRedirectPromise();if(r?.account)m.setActiveAccount(r.account)}catch(e){return gate('הכניסה לא הצליחה: '+e.message,go)}
+  const a=m.getActiveAccount()||m.getAllAccounts()[0];if(!a)return gate('כדי לראות את הדשבורד נכנסים עם חשבון ה-Microsoft של החברה.',go);
+  m.setActiveAccount(a);ME=a.name||a.username;$('who').textContent=ME;
+  const token=async()=>{try{return (await m.acquireTokenSilent({scopes:C.scopes,account:a})).accessToken}catch(e){if($('dlg').open)throw new Error('הכניסה פגה. כדאי להעתיק את מה שנכתב ולרענן את הדף');await m.acquireTokenRedirect({scopes:C.scopes,account:a});throw e}};
+  fs=graphStore(C,C.fleetId,'cars',token);cs=C.costsId?graphStore(C,C.costsId,'rows',token):null;
+  ph=graphPhotos(C,token);
+  try{await load();route()}catch(e){return gate(e.message)}
+  setInterval(poll,60000);document.addEventListener('visibilitychange',poll);
+}
+start();

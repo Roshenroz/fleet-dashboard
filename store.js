@@ -1,0 +1,96 @@
+/* Dates, and storage. A save reads the newest file, checks that nobody changed the same field, and writes only if the file is
+   still that version (If-Match); otherwise it tries again. The same construction as planning-dashboard. */
+const same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+/* 31.8 + 6 months = the last day of February */
+function addMonths(s,m){const d=new Date(s+'T12:00'),n=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+m);d.setDate(Math.min(n,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return iso(d)}
+const daysTo=(s,today)=>Math.round((new Date(s+'T12:00')-new Date(today+'T12:00'))/864e5);
+const WARN=30, INS=['חובה','מקיף',"צד ג'"];
+/* Everything that is watched on one vehicle. lvl: 3 passed or needed now, 2 within 30 days, 1 no date, 0 fine */
+function items(c,today){
+  if(c.off)return [];
+  const out=[],add=(k,name,date,missing)=>{const h=(c.hush||[]).includes(k);
+    if(!date){if(missing)out.push({k,name,date:'',days:null,lvl:h?0:1,hush:h});return}
+    const days=daysTo(date,today);out.push({k,name,date,days,lvl:h?0:days<0?3:days<=WARN?2:0,hush:h})};
+  add('lic','רישיון וטסט',c.lic,true);
+  // the Ministry of Transport's registry says the licence has passed, whatever was typed here (a fee paid without a test)
+  if(c.gov?.lic&&c.gov.lic<today&&c.gov.lic<(c.lic||'9')&&!(c.hush||[]).includes('lic'))out.push({k:'reg',name:'רישיון לפי משרד התחבורה',date:c.gov.lic,days:daysTo(c.gov.lic,today),lvl:3,hush:false});
+  add('חובה','ביטוח חובה',c.ins?.['חובה'],true);
+  for(const n of INS.slice(1))add(n,'ביטוח '+n,c.ins?.[n],false);
+  const s=c.svc||{};
+  if(s.state==='בטיפול')out.push({k:'svc',name:'בטיפול עכשיו',date:'',days:null,lvl:2,now:true});
+  else if(s.state==='צריך טיפול')out.push({k:'svc',name:'צריך טיפול',date:'',days:null,lvl:3,now:true});
+  else if(s.every)add('svc','טיפול',s.last?addMonths(s.last,s.every):'',true);
+  return out;
+}
+const level=(c,t)=>Math.max(0,...items(c,t).map(x=>x.lvl));
+class Conflict extends Error{constructor(fields){super('מישהו אחר שינה את אותו פרט בזמן שערכת. הנתונים רועננו, כדאי לבדוק ולשמור שוב.');this.fields=fields}}
+/* {id, base, patch} on a vehicle; id=null adds one */
+function changeCar(doc,ch,who,at){
+  doc=structuredClone(doc);
+  if(ch.id==null){if(!ch.patch.id)throw new Error('חסר מספר רישוי');if(doc.cars.some(c=>c.id===ch.patch.id))throw new Error('מספר הרישוי הזה כבר קיים');
+    doc.cars.push(ch.patch);doc.log.push({at,who,id:ch.patch.id,field:'new',old:null,new:ch.patch.model});return doc}
+  const c=doc.cars.find(x=>x.id===ch.id);if(!c)throw new Error('הרכב לא נמצא בקובץ');
+  const keys=Object.keys(ch.patch).filter(k=>!same(ch.patch[k],ch.base[k]));
+  const bad=keys.filter(k=>!same(c[k],ch.base[k])&&!same(c[k],ch.patch[k]));if(bad.length)throw new Conflict(bad);
+  for(const k of keys)if(!same(c[k],ch.patch[k])){doc.log.push({at,who,id:c.id,field:k,old:c[k]??null,new:ch.patch[k]});c[k]=ch.patch[k]}
+  if(ch.contract){doc.contracts=doc.contracts||[];if(!doc.contracts.some(x=>x.i===ch.contract.i)){doc.contracts.push(ch.contract);doc.log.push({at,who,id:c.id,field:'contract',old:null,new:ch.contract})}}
+  return doc;
+}
+/* {add: row} or {del: row id}. The row id makes a repeated save harmless. */
+function changeCost(doc,ch,who,at){
+  doc=structuredClone(doc);
+  if(ch.add){if(!doc.rows.some(r=>r.i===ch.add.i)){doc.rows.push(ch.add);doc.log.push({at,who,id:ch.add.v,field:'cost',old:null,new:ch.add})}}
+  else{const r=doc.rows.find(x=>x.i===ch.del);if(r){doc.rows=doc.rows.filter(x=>x!==r);doc.log.push({at,who,id:r.v,field:'cost',old:r,new:null})}}
+  return doc;
+}
+/* Photos: one row each, in the fleet file. {i, v: vehicle, date, kind, km, src: picture in SharePoint (or data: in the draft)} */
+const brief=p=>({kind:p.kind,date:p.date,...(p.km?{km:p.km}:{})});
+function changePhoto(doc,ch,who,at){
+  doc=structuredClone(doc);doc.photos=doc.photos||[];
+  if(ch.add){const p=ch.add,c=doc.cars.find(x=>x.id===p.v);if(!c)throw new Error('הרכב לא נמצא בקובץ');if(doc.photos.some(x=>x.i===p.i))return doc;
+    if(p.km&&c.km&&p.km<c.km&&p.date>=(c.kmAt||''))throw new Error(`הקילומטראז' נמוך מהאחרון שנרשם (${c.km.toLocaleString('en')})`);
+    doc.photos.push(p);doc.log.push({at,who,id:p.v,field:'photo',old:null,new:brief(p)});
+    if(p.km&&p.date>=(c.kmAt||'')&&p.km!==c.km){doc.log.push({at,who,id:p.v,field:'km',old:c.km??null,new:p.km});c.km=p.km}if(p.km&&p.date>=(c.kmAt||''))c.kmAt=p.date}
+  else{const p=doc.photos.find(x=>x.i===ch.del);if(p){doc.photos=doc.photos.filter(x=>x!==p);doc.log.push({at,who,id:p.v,field:'photo',old:brief(p),new:null})}}
+  return doc;
+}
+/* When the next picture is due: tyres every 3 months, the instrument panel at the end of every month (a picture from the 25th on,
+   or in the first 5 days of the next month, counts for that month). lvl as in items() */
+// a manufacturer item whose first time has come by age or odometer. Only for the timing belt: it is changed once in years and is not in the records
+const beltDue=(c,i,today)=>{const r=(c.road||'').split('-'),from=r[0]?`${r[0]}-${(r[1]||'1').padStart(2,'0')}-01`:c.year?`${c.year}-12-31`:'';
+  return i.k==='timing_belt'&&!!((i.km&&c.km>=i.km)||(i.months&&from&&addMonths(from,i.months)<=today))};
+const KIND={tyre:'צמיגים',dash:'לוח מחוונים',car:'הרכב',other:'אחר'};
+function monthOf(date){return +date.slice(8)<=5?addMonths(date.slice(0,8)+'01',-1).slice(0,7):date.slice(0,7)}
+function shots(c,photos,today){
+  if(c.off)return [];
+  const last=k=>photos.filter(p=>p.v===c.id&&p.kind===k).map(p=>p.date).sort().at(-1)||'',out=[],t=last('tyre'),tn=t&&addMonths(t,3);
+  out.push({k:'tyre',last:t,due:tn,lvl:!t?1:tn<today?3:0});
+  if(c.svc?.every!==0){const l=last('dash'),need=addMonths(today.slice(0,8)+'01',+today.slice(8)>5?-1:-2).slice(0,7);out.push({k:'dash',last:l,due:'',lvl:!l?1:monthOf(l)<need?3:0})}
+  return out;
+}
+async function save(store,fn,ch,who){
+  for(let n=0;n<4;n++){const {doc,tag}=await store.read(),next=fn(doc,ch,who,new Date().toISOString());
+    if(same(doc,next))return doc;if(await store.write(next,tag))return next}
+  throw new Error('השמירה לא הצליחה, כדאי לנסות שוב');
+}
+function graphStore(C,itemId,list,token){
+  const url=`https://graph.microsoft.com/v1.0/drives/${C.driveId}/items/${itemId}`;
+  const call=async(u,o={})=>{const r=await fetch(u,{...o,cache:'no-store',headers:{Authorization:'Bearer '+await token(),...o.headers}});
+    if(!r.ok&&![409,412,423].includes(r.status)){const e=new Error([403,404].includes(r.status)?'אין לך הרשאה לקובץ הנתונים בשרפוינט':'שגיאה מול שרפוינט ('+r.status+')');e.status=r.status;throw e}return r};
+  return {async tag(){return (await (await call(url+'?$select=eTag')).json()).eTag},
+    async read(){const tag=await this.tag(),doc=await (await call(url+'/content')).json();
+      if(doc.schema!==1||!Array.isArray(doc[list])||!Array.isArray(doc.log))throw new Error('קובץ הנתונים לא תקין');return {doc,tag}},
+    async write(doc,tag){return (await call(url+'/content',{method:'PUT',headers:{'If-Match':tag,'Content-Type':'application/json'},body:JSON.stringify(doc,null,1)})).ok}};
+}
+/* Pictures live in a SharePoint folder of their own; the row keeps the item id */
+function graphPhotos(C,token){
+  const base=`https://graph.microsoft.com/v1.0/drives/${C.driveId}/items/`,cache={};
+  return {async put(blob,name){const r=await fetch(`${base}${C.photosId}:/${encodeURIComponent(name)}:/content?@microsoft.graph.conflictBehavior=rename`,{method:'PUT',headers:{Authorization:'Bearer '+await token(),'Content-Type':'image/jpeg'},body:blob});
+      if(!r.ok)throw new Error('העלאת התמונה לא הצליחה ('+r.status+')');return (await r.json()).id},
+    async url(id){return cache[id]??=(async()=>{const r=await fetch(base+encodeURIComponent(id)+'/content',{headers:{Authorization:'Bearer '+await token()}});if(!r.ok){delete cache[id];throw new Error('התמונה לא נטענה')}return URL.createObjectURL(await r.blob())})()}};
+}
+const demoPhotos=()=>({put:b=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=no;f.readAsDataURL(b)}),url:async s=>s});
+/* The draft: changes stay in this page only. */
+function demoStore(doc){let v=1;return {async tag(){return v},async read(){return {doc:structuredClone(doc),tag:v}},async write(d,t){if(t!==v)return false;doc=structuredClone(d);v++;return true}}}
+if(typeof module!=='undefined')module.exports={graphStore,graphPhotos,beltDue,addMonths,items,level,changeCar,changeCost,changePhoto,shots,monthOf,save,demoStore,Conflict};
