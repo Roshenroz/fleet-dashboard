@@ -45,7 +45,7 @@ function home(){
   <div class="flt"><input id="q" type="search" placeholder="כינוי, צבע, נהג או מספר" aria-label="חיפוש" value="${esc(st.q)}"><div class="chips"><button data-c="*" aria-pressed="${st.cat==null}">כל הקטגוריות</button>${cats.map(k=>`<button data-c="${esc(k)}" aria-pressed="${st.cat===k}">${esc(k)||'ללא קטגוריה'} (${hit.filter(c=>c.cat===k).length})</button>`).join('')}</div>
   <label class="by">סידור <select id="by">${Object.entries({cat:'לפי קטגוריה',color:'לפי צבע',nick:'לפי כינוי'}).map(([k,t])=>`<option value="${k}" ${st.by===k?'selected':''}>${t}</option>`).join('')}</select></label>
   <button class="lnk" id="off">${st.off?'חזרה לרכבים הפעילים':`ירדו מהכביש (${D.cars.length-act.length})`}</button><button class="btn" id="add">רכב חדש</button></div>
-  ${groups.map(k=>{const g=rows.filter(c=>gk(c)===k),bad=g.filter(c=>level(c,today())>1).length;return g.length?`<section><div class="cat"><h2>${st.by==='color'&&k?`<i class="sw" style="background:${PAINT[k]}"></i>`:''}${esc(k)||(st.by==='color'?'צבע לא רשום':'ללא קטגוריה')}</h2><span class="cnt">${g.length===1?'רכב אחד':g.length+' רכבים'}${bad?bad===1?', אחד דורש טיפול':`, ${bad} דורשים טיפול`:''}</span></div><div class="grid">${g.map(tile).join('')}</div></section>`:''}).join('')||'<p>אין רכבים שמתאימים לסינון.</p>'}`;
+  <div class="${new Set(rows.map(gk)).size>1?'board':''}">${groups.map(k=>{const g=rows.filter(c=>gk(c)===k),bad=g.filter(c=>level(c,today())>1).length;return g.length?`<section><div class="cat"><h2>${st.by==='color'&&k?`<i class="sw" style="background:${PAINT[k]}"></i>`:''}${esc(k)||(st.by==='color'?'צבע לא רשום':'ללא קטגוריה')}</h2><span class="cnt">${g.length===1?'רכב אחד':g.length+' רכבים'}${bad?bad===1?', אחד דורש טיפול':`, ${bad} דורשים טיפול`:''}</span></div><div class="grid">${g.map(tile).join('')}</div></section>`:''}).join('')||'<p>אין רכבים שמתאימים לסינון.</p>'}</div>`;
   app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{st.f=b.dataset.f;st.off=false;st.cat=null;home()});
   app.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{st.cat=b.dataset.c==='*'?null:b.dataset.c;home()});
   app.querySelectorAll('.car').forEach(b=>b.onclick=()=>location.hash=b.dataset.id);
@@ -188,6 +188,8 @@ new ResizeObserver(()=>document.documentElement.style.setProperty('--hd',documen
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,5000)}
 function route(){const h=decodeURIComponent(location.hash.slice(1));document.querySelectorAll('[data-go]').forEach(b=>b.dataset.go===h?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));h==='costs'?costs():h==='photos'?photosPage():h?card(h):home()}
 addEventListener('hashchange',()=>{if(D){route();scrollTo(0,0)}});document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>location.hash=b.dataset.go);
+// the title: back to the main screen, all vehicles
+$('ttl').onclick=()=>{if(!D)return;Object.assign(st,{f:'',cat:null,q:'',off:false});if(location.hash.length>1)location.hash='';else{home();scrollTo(0,0)}};
 async function load(){
   const r=await fs.read();let k=null;if(cs)try{k=await cs.read()}catch(e){if(![403,404].includes(e.status))throw e;cs=null}
   D=r.doc;TF=r.tag;K=k&&k.doc;TC=k&&k.tag;$('navc').hidden=!K;
