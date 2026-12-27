@@ -46,10 +46,20 @@ function changeCar(doc,ch,who,at){
   if(ch.contract){doc.contracts=doc.contracts||[];if(!doc.contracts.some(x=>x.i===ch.contract.i)){doc.contracts.push(ch.contract);doc.log.push({at,who,id:c.id,field:'contract',old:null,new:ch.contract})}}
   return doc;
 }
-/* {add: row} or {del: row id}. The row id makes a repeated save harmless. */
+/* The licence or insurance date of a vehicle after its rows changed: {lic} / {ins} / null. It moves only if a changed row had set it, or ends later */
+function datesAfter(c,rows,was,now){
+  const at=t=>t==='רישיון רכב'?c.lic||'':c.ins?.[t.slice(6)]||'',known=t=>t==='רישיון רכב'||/^ביטוח /.test(t)&&INS.includes(t.slice(6));let out=null;
+  for(const t of new Set([was?.type,now?.type].filter(t=>t&&known(t)))){
+    const last=rows.filter(k=>k.v===c.id&&k.type===t&&!k.off).map(k=>k.to).filter(Boolean).sort().at(-1)||'',cur=at(t);
+    const nxt=was&&was.type===t&&!was.off&&was.to&&was.to===cur?last:last>cur&&now?.type===t&&!now.off&&now.to===last?last:cur;
+    if(nxt!==cur){out=out||{};if(t==='רישיון רכב')out.lic=nxt;else out.ins={...(out.ins||c.ins),[t.slice(6)]:nxt}}}
+  return out;
+}
+/* {add: row}, {set: row} (replaces the row with that id, or adds it) or {del: row id}. The row id makes a repeated save harmless. */
 function changeCost(doc,ch,who,at){
   doc=structuredClone(doc);
   if(ch.add){if(!doc.rows.some(r=>r.i===ch.add.i)){doc.rows.push(ch.add);doc.log.push({at,who,id:ch.add.v,field:'cost',old:null,new:ch.add})}}
+  else if(ch.set){const r=doc.rows.find(x=>x.i===ch.set.i);if(!same(r,ch.set)){doc.rows=r?doc.rows.map(x=>x===r?ch.set:x):[...doc.rows,ch.set];doc.log.push({at,who,id:ch.set.v,field:'cost',old:r||null,new:ch.set})}}
   else{const r=doc.rows.find(x=>x.i===ch.del);if(r){doc.rows=doc.rows.filter(x=>x!==r);doc.log.push({at,who,id:r.v,field:'cost',old:r,new:null})}}
   return doc;
 }
@@ -64,11 +74,21 @@ function changePhoto(doc,ch,who,at){
   else{const p=doc.photos.find(x=>x.i===ch.del);if(p){doc.photos=doc.photos.filter(x=>x!==p);doc.log.push({at,who,id:p.v,field:'photo',old:brief(p),new:null})}}
   return doc;
 }
-/* Contracts and their documents. {add: contract} | {id, docs: [{n: name, src: file in SharePoint}]} | {id, del: src}. The file itself is never deleted */
+/* Contracts and their documents. {add: contract} | {id, docs: [{n: name, src: file in SharePoint}]} | {id, del: src}
+   | {id, base, patch, car} edits a row | {id, base, drop: true, car} deletes it. `car` is a change for changeCar, in the same save. A file is never deleted */
+const KN={type:'סוג',from:'מתאריך',to:'עד תאריך',by:'חברה',ref:'מספר',off:'בוטל'};
 function changeContract(doc,ch,who,at){
   doc=structuredClone(doc);doc.contracts=doc.contracts||[];
   if(ch.add){const k=ch.add;if(!doc.cars.some(c=>c.id===k.v))throw new Error('הרכב לא נמצא בקובץ');if(!doc.contracts.some(x=>x.i===k.i)){doc.contracts.push(k);doc.log.push({at,who,id:k.v,field:'contract',old:null,new:k})}return doc}
-  const k=doc.contracts.find(x=>x.i===ch.id);if(!k)throw new Error('השורה לא נמצאה בקובץ');k.docs=k.docs||[];
+  const k=doc.contracts.find(x=>x.i===ch.id);if(!k)throw new Error('השורה לא נמצאה בקובץ');
+  if(ch.base){
+    const keys=ch.drop?[...Object.keys(KN),'docs']:Object.keys(ch.patch).filter(f=>!same(ch.patch[f],ch.base[f])),bad=keys.filter(f=>!same(k[f]??null,ch.base[f]??null)&&!(ch.patch&&same(k[f],ch.patch[f])));if(bad.length)throw new Conflict(bad);
+    if(ch.car)doc=changeCar(doc,ch.car,who,at);const n=doc.contracts.find(x=>x.i===ch.id);
+    if(ch.drop){doc.contracts=doc.contracts.filter(x=>x!==n);doc.log.push({at,who,id:k.v,field:'contract',old:n,new:null});return doc}
+    const t=n.type,say=(f,v)=>`${t}, ${KN[f]}: ${v===true?'כן':v===false?'לא':v||'ריק'}`;
+    for(const f of keys)if(!same(n[f],ch.patch[f])){doc.log.push({at,who,id:k.v,field:'contract',old:say(f,n[f]),new:say(f,ch.patch[f])});n[f]=ch.patch[f]}
+    return doc}
+  k.docs=k.docs||[];
   for(const d of ch.docs||[])if(!k.docs.some(x=>x.src===d.src)){k.docs.push(d);doc.log.push({at,who,id:k.v,field:'doc',old:null,new:`${d.n} (${k.type})`})}
   const d=k.docs.find(x=>x.src===ch.del);if(d){k.docs=k.docs.filter(x=>x!==d);doc.log.push({at,who,id:k.v,field:'doc',old:`${d.n} (${k.type})`,new:null})}
   return doc;
@@ -121,4 +141,4 @@ const demoDocs=()=>{const m={};return {ready:true,put:async f=>{const i='d'+Obje
 const demoPhotos=()=>({put:b=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=no;f.readAsDataURL(b)}),url:async s=>s});
 /* The draft: changes stay in this page only. */
 function demoStore(doc){let v=1;return {async tag(){return v},async read(){return {doc:structuredClone(doc),tag:v}},async write(d,t){if(t!==v)return false;doc=structuredClone(d);v++;return true}}}
-if(typeof module!=='undefined')module.exports={nextKm,dotYear,graphStore,graphPhotos,beltDue,addMonths,items,level,changeCar,changeCost,changePhoto,changeContract,docDir,cleanName,graphDocs,shots,monthOf,save,demoStore,Conflict};
+if(typeof module!=='undefined')module.exports={nextKm,dotYear,graphStore,graphPhotos,beltDue,addMonths,items,level,changeCar,changeCost,changePhoto,changeContract,datesAfter,docDir,cleanName,graphDocs,shots,monthOf,save,demoStore,Conflict};
