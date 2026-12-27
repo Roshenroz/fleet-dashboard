@@ -18,9 +18,9 @@ function items(c,today){
   const out=[],add=(k,name,date,missing)=>{const h=(c.hush||[]).includes(k);
     if(!date){if(missing)out.push({k,name,date:'',days:null,lvl:h?0:1,hush:h});return}
     const days=daysTo(date,today);out.push({k,name,date,days,lvl:h?0:days<0?3:days<=WARN?2:0,hush:h})};
-  add('lic','רישיון וטסט',c.lic,true);
-  // the Ministry of Transport's registry says the licence has passed, whatever was typed here (a fee paid without a test)
-  if(c.gov?.lic&&c.gov.lic<today&&c.gov.lic<(c.lic||'9')&&!(c.hush||[]).includes('lic'))out.push({k:'reg',name:'רישיון לפי משרד התחבורה',date:c.gov.lic,days:daysTo(c.gov.lic,today),lvl:3,hush:false});
+  add('lic','רישיון',c.lic,true);
+  // shown as the test (testOf): the Ministry of Transport's registry says the licence has passed, whatever was typed here (a fee paid without a test)
+  if(c.gov?.lic&&c.gov.lic<today&&c.gov.lic<(c.lic||'9')&&!(c.hush||[]).includes('lic'))out.push({k:'reg',name:'טסט',date:c.gov.lic,days:daysTo(c.gov.lic,today),lvl:3,hush:false});
   add('חובה','ביטוח חובה',c.ins?.['חובה'],true);
   for(const n of INS.slice(1))add(n,'ביטוח '+n,c.ins?.[n],false);
   const s=c.svc||{};
@@ -31,6 +31,16 @@ function items(c,today){
     const n=nextKm(c),l=n&&c.km?n-c.km:null,lvl=l==null||l>KMWARN?0:l<=0?3:2,x=out.at(-1);
     if(lvl>x.lvl||(lvl&&x.lvl===1))out[out.length-1]={k:'svc',name:l<=0?`עבר ב-${(-l).toLocaleString('en')} ק"מ`:`עוד ${l.toLocaleString('en')} ק"מ`,date:'',days:null,lvl,now:true}}
   return out;
+}
+/* The yearly test, apart from the licence (the fee). state: needed / unconfirmed (done here, the registry still says passed) / soon / done / none.
+   The colours agree with items(): red only with its 'reg' item or a licence that passed */
+function testOf(c,today){
+  if(c.off)return null;if((c.hush||[]).includes('lic'))return {state:'hush',lvl:0,last:'',next:''};
+  const last=[c.test||'',c.gov?.test||''].sort().at(-1),reg=items(c,today).some(x=>x.k==='reg'),next=reg?c.gov.lic:c.gov?.lic||c.lic||'';
+  if(reg)return {state:last>c.gov.lic?'unconfirmed':'needed',lvl:3,last,next};
+  const d=next?daysTo(next,today):null;
+  if(d!=null&&d<=WARN&&last<addMonths(next,-6))return {state:d<0?'needed':'soon',lvl:d<0?3:2,last,next};
+  return {state:last?'done':'none',lvl:last?0:1,last,next};
 }
 const level=(c,t)=>Math.max(0,...items(c,t).map(x=>x.lvl));
 class Conflict extends Error{constructor(fields){super('מישהו אחר שינה את אותו פרט בזמן שערכת. הנתונים רועננו, כדאי לבדוק ולשמור שוב.');this.fields=fields}}
@@ -141,4 +151,4 @@ const demoDocs=()=>{const m={};return {ready:true,put:async f=>{const i='d'+Obje
 const demoPhotos=()=>({put:b=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=no;f.readAsDataURL(b)}),url:async s=>s});
 /* The draft: changes stay in this page only. */
 function demoStore(doc){let v=1;return {async tag(){return v},async read(){return {doc:structuredClone(doc),tag:v}},async write(d,t){if(t!==v)return false;doc=structuredClone(d);v++;return true}}}
-if(typeof module!=='undefined')module.exports={nextKm,dotYear,graphStore,graphPhotos,beltDue,addMonths,items,level,changeCar,changeCost,changePhoto,changeContract,datesAfter,docDir,cleanName,graphDocs,shots,monthOf,save,demoStore,Conflict};
+if(typeof module!=='undefined')module.exports={testOf,nextKm,dotYear,graphStore,graphPhotos,beltDue,addMonths,items,level,changeCar,changeCost,changePhoto,changeContract,datesAfter,docDir,cleanName,graphDocs,shots,monthOf,save,demoStore,Conflict};
