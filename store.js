@@ -64,6 +64,17 @@ function changePhoto(doc,ch,who,at){
   else{const p=doc.photos.find(x=>x.i===ch.del);if(p){doc.photos=doc.photos.filter(x=>x!==p);doc.log.push({at,who,id:p.v,field:'photo',old:brief(p),new:null})}}
   return doc;
 }
+/* Contracts and their documents. {add: contract} | {id, docs: [{n: name, src: file in SharePoint}]} | {id, del: src}. The file itself is never deleted */
+function changeContract(doc,ch,who,at){
+  doc=structuredClone(doc);doc.contracts=doc.contracts||[];
+  if(ch.add){const k=ch.add;if(!doc.cars.some(c=>c.id===k.v))throw new Error('הרכב לא נמצא בקובץ');if(!doc.contracts.some(x=>x.i===k.i)){doc.contracts.push(k);doc.log.push({at,who,id:k.v,field:'contract',old:null,new:k})}return doc}
+  const k=doc.contracts.find(x=>x.i===ch.id);if(!k)throw new Error('השורה לא נמצאה בקובץ');k.docs=k.docs||[];
+  for(const d of ch.docs||[])if(!k.docs.some(x=>x.src===d.src)){k.docs.push(d);doc.log.push({at,who,id:k.v,field:'doc',old:null,new:`${d.n} (${k.type})`})}
+  const d=k.docs.find(x=>x.src===ch.del);if(d){k.docs=k.docs.filter(x=>x!==d);doc.log.push({at,who,id:k.v,field:'doc',old:`${d.n} (${k.type})`,new:null})}
+  return doc;
+}
+const docDir=t=>/בעלות|הורדה מהכביש/.test(t)?'רכישה ומכירה':/ביטוח|פנסים|דרכים שירותי/.test(t)?'ביטוח':/רישיון|טסט|משרד התחבורה/.test(t)?'רישיון':'אחר';
+const cleanName=s=>s.replace(/[\\/:*?"<>|#%\u0000-\u001f\u200e\u200f\u202a-\u202e]/g,' ').replace(/\s+/g,' ').replace(/^[ .]+|[ .]+$/g,'').slice(-120)||'מסמך';
 /* When the next picture is due: tyres every 3 months, the instrument panel at the end of every month (a picture from the 25th on,
    or in the first 5 days of the next month, counts for that month). lvl as in items() */
 // a manufacturer item whose first time has come by age or odometer. Only for the timing belt: it is changed once in years and is not in the records
@@ -99,7 +110,15 @@ function graphPhotos(C,token){
       if(!r.ok)throw new Error('העלאת התמונה לא הצליחה ('+r.status+')');return (await r.json()).id},
     async url(id){return cache[id]??=(async()=>{const r=await fetch(base+encodeURIComponent(id)+'/content',{headers:{Authorization:'Bearer '+await token()}});if(!r.ok){delete cache[id];throw new Error('התמונה לא נטענה')}return URL.createObjectURL(await r.blob())})()}};
 }
+/* Documents: <the documents folder>/<plate>/<kind>/<name>; the folders are made by the upload itself */
+function graphDocs(C,token){
+  const base=`https://graph.microsoft.com/v1.0/drives/${C.driveId}/items/`,H=async()=>({Authorization:'Bearer '+await token()});
+  return {ready:!!C.docsId,async put(file,dir){const r=await fetch(`${base}${C.docsId}:/${[...dir,cleanName(file.name)].map(encodeURIComponent).join('/')}:/content?@microsoft.graph.conflictBehavior=rename`,{method:'PUT',headers:{...await H(),'Content-Type':'application/octet-stream'},body:file});
+      if(!r.ok)throw new Error(r.status===403?'אין לך הרשאה להוסיף מסמכים':'העלאת המסמך לא הצליחה ('+r.status+')');return (await r.json()).id},
+    async get(id){const r=await fetch(base+encodeURIComponent(id)+'/content',{headers:await H()});if(!r.ok)throw new Error(r.status===403?'אין לך הרשאה למסמך הזה':r.status===404?'המסמך לא נמצא בשרפוינט':'המסמך לא נפתח ('+r.status+')');return r.blob()}};
+}
+const demoDocs=()=>{const m={};return {ready:true,put:async f=>{const i='d'+Object.keys(m).length;m[i]=f;return i},get:async i=>{if(!m[i])throw new Error('זו טיוטה. המסמך ייפתח אחרי ההעתקה מאודו');return m[i]}}};
 const demoPhotos=()=>({put:b=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=no;f.readAsDataURL(b)}),url:async s=>s});
 /* The draft: changes stay in this page only. */
 function demoStore(doc){let v=1;return {async tag(){return v},async read(){return {doc:structuredClone(doc),tag:v}},async write(d,t){if(t!==v)return false;doc=structuredClone(d);v++;return true}}}
-if(typeof module!=='undefined')module.exports={nextKm,dotYear,graphStore,graphPhotos,beltDue,addMonths,items,level,changeCar,changeCost,changePhoto,shots,monthOf,save,demoStore,Conflict};
+if(typeof module!=='undefined')module.exports={nextKm,dotYear,graphStore,graphPhotos,beltDue,addMonths,items,level,changeCar,changeCost,changePhoto,changeContract,docDir,cleanName,graphDocs,shots,monthOf,save,demoStore,Conflict};

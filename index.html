@@ -53,8 +53,10 @@ dialog{border:1px solid var(--edge);border-radius:16px;padding:22px 24px;width:m
 header{position:sticky;top:0;z-index:5}html{scroll-padding-top:calc(var(--hd,0px) + 90px)}
 @media(min-width:801px){.fix{position:sticky;top:var(--hd,0px);z-index:4;background:var(--bg);padding:8px 0;margin:0 0 8px;border-bottom:1px solid var(--line)}.fix .logo.xl{width:60px;height:60px}.fix .logo.xl img{width:46px;height:46px}}
 @media(max-width:800px){header .in{padding-block:8px;gap:4px 12px}header h1{font-size:19px}nav button{padding-block:4px}}
+.clip{display:inline-flex;align-items:center;gap:5px;background:none;border:1px solid var(--edge);border-radius:7px;padding:3px 9px;color:var(--tx)}.clip.no{border-color:transparent;color:var(--mut)}.clip:hover{border-color:var(--tx)}@media(max-width:800px){#ctb,#ctb tbody{display:block}#ctb thead{display:none}#ctb tr:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;padding:10px 0;border-bottom:1px solid var(--line);position:relative;padding-inline-end:64px}#ctb td{border:0;padding:0;font-size:14px;color:var(--mut)}#ctb td:empty{display:none}#ctb td:first-child{flex:0 0 100%;font-size:16px;color:var(--tx)}#ctb td:nth-child(3):not(:empty):before{content:"עד "}#ctb td:last-child{position:absolute;inset-inline-end:0;top:10px}}
+.doc{text-align:start}.doc bdi{white-space:normal;overflow-wrap:anywhere}
 </style></head><body>
 <header><div class="in"><h1><button id="ttl" title="למסך הראשי">צי רכבים</button></h1><small id="asof"></small><small id="who"></small><nav aria-label="ניווט"><button data-go="">רכבים</button><button data-go="photos">צילומים</button><button data-go="costs" id="navc" hidden>עלויות</button></nav></div></header>
 <main class="in" id="app"></main><dialog id="dlg"></dialog><div id="toast" role="status" hidden></div>
-<script src="config.js?v=20261227-110907"></script><script src="vendor/msal-browser.min.js"></script>
-<script src="store.js?v=20261227-110907"></script><script src="app.js?v=20261227-110907"></script></body></html>
+<script src="config.js?v=20261227-135436"></script><script src="vendor/msal-browser.min.js"></script>
+<script src="store.js?v=20261227-135436"></script><script src="app.js?v=20261227-135436"></script></body></html>

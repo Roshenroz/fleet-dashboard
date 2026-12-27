@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id), app=$('app'), C=window.CFG||{}, demo=!!window.DEMO;
-let D=null, K=null, fs=null, cs=null, ph=null, TF=null, TC=null, ME='', busy=false, year=null;      // K = the costs file; null = no access to amounts
+let D=null, K=null, fs=null, cs=null, ph=null, dc=null, TF=null, TC=null, ME='', busy=false, year=null;      // K = the costs file; null = no access to amounts
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'), today=()=>iso(new Date());
 const dmy=s=>s?s.split('-').reverse().map(Number).join('.'):'', nis=n=>Math.round(n).toLocaleString('he-IL')+' ₪', sum=a=>a.reduce((t,r)=>t+r.sum,0);
 const KINDS=['טיפול','תיקון','ביטוח','רישיון','דלק','כביש 6','רכישה והעברת בעלות','אחר'], BUY='רכישה והעברת בעלות';
@@ -81,8 +81,35 @@ function photosPage(){
 const cState=k=>k.off?'בוטל':k.from>today()?'עתידי':!k.to?'':k.to<today()?'הסתיים':'בתוקף';
 function contractsBox(id){
   const l=(D.contracts||[]).filter(k=>k.v===id).sort((a,b)=>(b.from||b.to).localeCompare(a.from||a.to)),ty=[...new Set(l.map(k=>k.type))].sort(),amt=k=>K.rows.find(r=>r.i===k.i)?.sum;
-  if(!l.length)return '<section class="box"><h3>היסטוריית חוזים</h3><p class="sub">לא נרשמו חוזים.</p></section>';
-  return `<section class="box"><div class="top"><h3>היסטוריית חוזים (${l.length})</h3><select id="ct" aria-label="סוג חוזה"><option value="">כל הסוגים</option>${ty.map(x=>`<option>${esc(x)}</option>`).join('')}</select></div><div class="scr"><table id="ctb"><thead><tr><th>סוג</th><th>מתאריך</th><th>עד תאריך</th><th>מצב</th><th>חברה</th><th>מספר</th>${K?'<th>סכום</th>':''}</tr></thead><tbody>${l.map(k=>`<tr data-ty="${esc(k.type)}"><td>${esc(k.type)}</td><td class="n">${dmy(k.from)}</td><td class="n">${dmy(k.to)}</td><td>${cState(k)?`<span class="tag ${cState(k)==='בתוקף'?'on':''}">${cState(k)}</span>`:''}</td><td>${esc(k.by)}</td><td><bdi>${esc(k.ref)}</bdi></td>${K?`<td class="n">${amt(k)!=null?nis(amt(k)):'–'}</td>`:''}</tr>`).join('')}</tbody></table></div></section>`}
+  const nw='<button class="btn g0" id="newk">שורה חדשה</button>';
+  if(!l.length)return `<section class="box"><div class="top"><h3>היסטוריית חוזים</h3>${nw}</div><p class="sub">לא נרשמו חוזים.</p></section>`;
+  return `<section class="box"><div class="top"><h3>היסטוריית חוזים (${l.length})</h3><div class="acts">${nw}<select id="ct" aria-label="סוג חוזה"><option value="">כל הסוגים</option>${ty.map(x=>`<option>${esc(x)}</option>`).join('')}</select></div></div><div class="scr"><table id="ctb"><thead><tr><th>סוג</th><th>מתאריך</th><th>עד תאריך</th><th>מצב</th><th>חברה</th><th>מספר</th>${K?'<th>סכום</th>':''}<th>מסמכים</th></tr></thead><tbody>${l.map(k=>`<tr data-ty="${esc(k.type)}"><td>${esc(k.type)}</td><td class="n">${dmy(k.from)}</td><td class="n">${dmy(k.to)}</td><td>${cState(k)?`<span class="tag ${cState(k)==='בתוקף'?'on':''}">${cState(k)}</span>`:''}</td><td>${esc(k.by)}</td><td><bdi>${esc(k.ref)}</bdi></td>${K?`<td class="n">${amt(k)!=null?nis(amt(k)):'–'}</td>`:''}<td>${(n=>n||dc.ready?`<button class="clip ${n?'':'no'}" data-docs="${esc(k.i)}" title="${n?'מסמכים מצורפים':'צירוף מסמך'}" aria-label="${n?`מסמכים מצורפים: ${n}`:'צירוף מסמך'}">${CLIP}${n||'+'}</button>`:'')((k.docs||[]).length)}</td></tr>`).join('')}</tbody></table></div></section>`}
+const CLIP='<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.7-7.7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const newId=()=>crypto.randomUUID?.()||Date.now()+'-'+Math.random(), MAXDOC=30e6;
+const upload=async(k,files)=>{const out=[];for(const f of files)if(f.size>MAXDOC)throw new Error(`הקובץ ${f.name} גדול מדי (עד 30MB)`);for(const f of files)out.push({n:f.name,src:await dc.put(f,[k.v,docDir(k.type)])});return out};
+/* only a PDF or a picture opens in the browser; anything else is downloaded, so a file can never run as a page here */
+async function openDoc(d){
+  const ty={pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png'}[d.n.split('.').pop().toLowerCase()],w=ty?window.open('','_blank'):null;
+  try{const u=URL.createObjectURL(new Blob([await dc.get(d.src)],{type:ty||'application/octet-stream'}));if(w)w.location=u;else{const a=document.createElement('a');a.href=u;a.download=d.n;a.click()}setTimeout(()=>URL.revokeObjectURL(u),6e5)}
+  catch(e){w?.close();throw e}}
+function docsDlg(i){
+  const k=D.contracts.find(x=>x.i===i),l=k.docs||[];
+  const f=form('מסמכים מצורפים',`<p class="w sub">${esc(k.type)}${k.to?', עד '+dmy(k.to):''}</p><div class="w">${l.map((d,n)=>`<div class="it"><button type="button" class="lnk doc" data-o="${n}"><bdi>${esc(d.n.replace(/\.[a-z0-9]{2,5}$/i,''))}</bdi></button><button type="button" class="lnk" data-x="${n}">הסרה</button></div>`).join('')||'<p class="sub">עוד לא צורפו מסמכים.</p>'}</div>${dc.ready?inp('files','צירוף מסמכים','','wide type="file" multiple'):''}`,async(v,f)=>{
+    const fl=[...f.elements.files?.files||[]];if(!fl.length)throw new Error('לא נבחר קובץ');return [null,null,null,{id:i,docs:await upload(k,fl)}]},'צירוף');
+  if(!dc.ready)f.querySelector('[type=submit]').hidden=true;$('no').textContent='סגירה';
+  f.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>openDoc(l[b.dataset.o]).catch(e=>f.querySelector('.er').textContent=e.message));
+  f.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{const d=l[b.dataset.x];form('הסרת מסמך',`<p class="w">${esc(d.n)}<br><span class="sub">המסמך יוסר מהשורה. הקובץ עצמו נשאר בשרפוינט.</span></p>`,()=>[null,null,null,{id:i,del:d.src}],'הסרה')});
+}
+/* any contract, also an old one. A licence or insurance that ends later than what is known moves the dial too, as a renewal does */
+function newContract(c){
+  const ty=[...new Set(['רישיון רכב',...INS.map(n=>'ביטוח '+n),...(D.contracts||[]).map(k=>k.type)])].filter(t=>t!=='ללא סוג באודו');
+  form('שורה חדשה בהיסטוריית החוזים',sel('t','סוג',[...ty,'אחר'],ty[0])+inp('by','חברה')+inp('from','מתאריך','','type="date" required')+inp('to','עד תאריך','','type="date"')+inp('ref','מספר פוליסה או מסמך')+money('סכום, אם ידוע')+(dc.ready?inp('files','מסמכים מצורפים','','wide type="file" multiple'):'')+'<p class="w sub">ברישיון ובביטוח, תוקף מאוחר מהקיים יעדכן גם את התאריך של הרכב.</p>',async(v,f)=>{
+    if(v.to&&v.to<v.from)throw new Error('"עד תאריך" צריך להיות אחרי "מתאריך"');const n=num(v.sum),lic=v.t==='רישיון רכב',ins=INS.find(x=>'ביטוח '+x===v.t),cur=lic?c.lic:ins&&c.ins[ins];
+    const kind=lic?'רישיון':/ביטוח|פנסים|דרכים שירותי/.test(v.t)?'ביטוח':/בעלות/.test(v.t)?BUY:'אחר',pay=row(c,v.from,kind,v.t,n),k={i:pay?pay.add.i:newId(),v:c.id,type:v.t,from:v.from,to:v.to,by:v.by.trim(),ref:v.ref.trim(),off:false};
+    const p=v.to&&(lic||ins)&&v.to>(cur||'')?lic?{lic:v.to}:{ins:{...c.ins,[ins]:v.to}}:{};
+    const fl=[...f.elements.files?.files||[]];if(fl.length)k.docs=await upload(k,fl);
+    return [{id:c.id,base:structuredClone(c),patch:p,contract:k},pay]});
+}
 /* what the manufacturer recommends: advice next to the dial, every number with its source */
 const QT={official:'יצרן',secondary:'מדריך מקצועי',weak:'לאימות במוסך'};
 const every=i=>[i.km?`${i.km.toLocaleString('he-IL')} ק"מ`:'',i.months?(i.months%12?`${i.months} חודשים`:i.months===12?'שנה':i.months===24?'שנתיים':`${i.months/12} שנים`):''].filter(Boolean).join(' או ');
@@ -91,7 +118,7 @@ function planBox(c){
   return `<section class="box"><h3>טיפולים לפי היצרן</h3>${late.map(i=>`<p class="t3"><b>רצועת תזמון:</b> לפי ${i.q==='weak'?'מקור לא ודאי':'ההמלצה'} (${every(i)}) המועד כבר עבר. לא מצאתי רישום של החלפה, לבדוק מול המוסך.</p>`).join('')}
   ${l.length?`<div class="scr"><table id="plan"><thead><tr><th>מה</th><th>כל כמה זמן</th><th>הערה</th><th>מקור</th></tr></thead><tbody>${l.map(i=>`<tr><td>${esc(i.name)}</td><td>${every(i)}</td><td>${esc(i.note)}</td><td><a href="${esc(i.src)}" target="_blank" rel="noopener">${QT[i.q]}</a></td></tr>`).join('')}</tbody></table></div><p class="sub">המוקדם מבין השניים. באבק, בחום ובנסיעות קצרות כדאי להקדים. זו המלצה בלבד, שעון הטיפול למעלה פועל לפי הנוהל שלכם.</p>`:'<p class="sub">לא נמצאו נתוני יצרן אמינים לדגם הזה. אפשר לקחת אותם מספר הרכב.</p>'}<p class="sub"><b>צמיגים:</b> <a href="https://he.wikisource.org/wiki/תקנות_התעבורה" target="_blank" rel="noopener">לפי התקנות</a> עומק החריצים הוא 2 מ"מ לפחות. מתמונה אי אפשר למדוד, צריך מד עומק.</p></section>`}
 const TY={'תקין':0,'לבדוק':2,'להחליף':3}, kmf=n=>`<bdi>${n.toLocaleString('he-IL')}</bdi> ק"מ`;
-const FN={nick:'כינוי',tyre:'מידת צמיגים',tyreYear:'שנת ייצור הצמיגים',tyreState:'מצב הצמיגים',contract:'חוזה',photo:'תמונה',new:'רכב חדש',model:'דגם',brand:'יצרן',cat:'קטגוריה',off:'ירד מהכביש',driver:'נהג',color:'צבע',lic:'תוקף רישיון',ins:'ביטוחים',svc:'טיפול',test:'טסט אחרון',km:'קילומטראז\'',hush:'לא לחדש',note:'הערה',link:'תיקיית מסמכים',cost:'עלות'};
+const FN={nick:'כינוי',tyre:'מידת צמיגים',tyreYear:'שנת ייצור הצמיגים',tyreState:'מצב הצמיגים',contract:'חוזה',doc:'מסמך',photo:'תמונה',new:'רכב חדש',model:'דגם',brand:'יצרן',cat:'קטגוריה',off:'ירד מהכביש',driver:'נהג',color:'צבע',lic:'תוקף רישיון',ins:'ביטוחים',svc:'טיפול',test:'טסט אחרון',km:'קילומטראז\'',hush:'לא לחדש',note:'הערה',link:'תיקיית מסמכים',cost:'עלות'};
 const show=(k,v)=>v==null||v===''?'ריק':k==='contract'?`${v.type} עד ${dmy(v.to)}`:k==='photo'?`${KIND[v.kind]} ${dmy(v.date)}${v.km?', '+v.km.toLocaleString('he-IL')+' ק"מ':''}`:k==='cost'?`${v.kind} ${dmy(v.date)}, ${nis(v.sum)}`:k==='ins'?Object.entries(v).map(([a,b])=>a+' '+dmy(b)).join(', ')||'ריק':k==='svc'?[v.state,v.last&&'אחרון '+dmy(v.last),v.km&&`ב-${v.km.toLocaleString('he-IL')} ק"מ`,v.step&&`כל ${v.step.toLocaleString('he-IL')} ק"מ`,v.note].filter(Boolean).join(', ')||'ריק':k==='hush'?(v.length?'כן':'לא'):v===true?'כן':v===false?'לא':/^\d{4}-\d\d-\d\d$/.test(v)?dmy(v):String(v);
 function card(id){
   const c=D.cars.find(x=>x.id===id);if(!c){location.hash='';return}
@@ -108,6 +135,7 @@ function card(id){
   <section class="box"><h3>היסטוריית שינויים</h3>${log.map(x=>`<div class="it"><div>${FN[x.field]||esc(x.field)}: ${esc(show(x.field,x.old))} ← ${esc(show(x.field,x.new))}</div><span class="sub">${esc(x.who)}, ${new Date(x.at).toLocaleDateString('he-IL')}</span></div>`).join('')||'<p class="sub">עוד לא נעשו שינויים בדשבורד.</p>'}</section>`;
   $('back').onclick=()=>location.hash='';$('edit').onclick=()=>editCar(c);if(!c.off){$('renew').onclick=()=>renew(c);$('svc').onclick=()=>service(c)}if(K)$('cost').onclick=()=>addCost(c);
   if($('ct'))$('ct').onchange=e=>document.querySelectorAll('#ctb tbody tr').forEach(r=>r.hidden=!!e.target.value&&r.dataset.ty!==e.target.value);
+  if($('newk'))$('newk').onclick=()=>newContract(c);app.querySelectorAll('[data-docs]').forEach(b=>b.onclick=()=>docsDlg(b.dataset.docs));
   $('photo').onclick=()=>addPhoto(c);app.querySelectorAll('[data-shot]').forEach(b=>b.onclick=()=>addPhoto(c,b.dataset.shot));loadPics();
   app.querySelectorAll('[data-big]').forEach(b=>b.onclick=()=>{const d=$('dlg');d.innerHTML=`<img class="bigp" alt=""><div class="acts"><button class="btn g0">סגירה</button></div>`;d.querySelector('img').src=b.querySelector('img').src;d.querySelector('button').onclick=()=>d.close();d.showModal()});
   app.querySelectorAll('[data-delp]').forEach(b=>b.onclick=()=>{const p=D.photos.find(x=>x.i===b.dataset.delp);form('מחיקת תמונה',`<p class="w">${KIND[p.kind]}, ${dmy(p.date)}. הקילומטראז' שנרשם ממנה לא ישתנה.</p>`,()=>[null,null,{del:p.i}],'מחיקה')});
@@ -145,6 +173,7 @@ function form(title,body,make,ok='שמירה'){
     try{if(!carDone)mk=await make(Object.fromEntries(new FormData(f)),f)}catch(x){er.textContent=x.message;busy=b.disabled=false;return}
     try{if(mk[0]&&!carDone){D=await save(fs,changeCar,mk[0],ME);carDone=true}
       if(mk[2])D=await save(fs,changePhoto,mk[2],ME);
+      if(mk[3])D=await save(fs,changeContract,mk[3],ME);
       if(mk[1])K=await save(cs,changeCost,mk[1],ME);
       d.close();toast('נשמר');if(mk[0]&&mk[0].id==null)location.hash=mk[0].patch.id;else route()}
     catch(x){if(x instanceof Conflict){await load().catch(()=>{});d.close();route();toast(x.message)}else er.textContent=(carDone?'פרטי הרכב נשמרו, אבל העלות לא. ':'')+x.message}
@@ -200,7 +229,7 @@ async function load(){
 async function poll(){if(busy||document.hidden||$('dlg').open)return;try{if(await fs.tag()!==TF||(cs&&await cs.tag()!==TC)){await load();if(!$('dlg').open)route()}}catch(e){$('asof').textContent='אין חיבור לשרפוינט, ייתכן שהנתונים לא עדכניים'}}
 function gate(m,login){app.innerHTML=`<div class="box"><p>${esc(m)}</p>${login?'<button class="btn" id="login">כניסה עם Microsoft</button>':''}</div>`;if(login)$('login').onclick=login}
 async function start(){
-  if(demo){fs=demoStore(DEMO.fleet);cs=DEMO.costs?demoStore(DEMO.costs):null;ph=demoPhotos();ME='טיוטה';await load();return route()}
+  if(demo){fs=demoStore(DEMO.fleet);cs=DEMO.costs?demoStore(DEMO.costs):null;ph=demoPhotos();dc=demoDocs();ME='טיוטה';await load();return route()}
   if(!C.fleetId)return gate('הדשבורד עוד לא חובר לקובץ הנתונים.');
   const m=new msal.PublicClientApplication({auth:{clientId:C.clientId,authority:'https://login.microsoftonline.com/'+C.tenantId,redirectUri:C.redirectUri},cache:{cacheLocation:'localStorage'}}),go=()=>m.loginRedirect({scopes:C.scopes});
   try{await m.initialize();const r=await m.handleRedirectPromise();if(r?.account)m.setActiveAccount(r.account)}catch(e){return gate('הכניסה לא הצליחה: '+e.message,go)}
@@ -208,7 +237,7 @@ async function start(){
   m.setActiveAccount(a);ME=a.name||a.username;$('who').textContent=ME;
   const token=async()=>{try{return (await m.acquireTokenSilent({scopes:C.scopes,account:a})).accessToken}catch(e){if($('dlg').open)throw new Error('הכניסה פגה. כדאי להעתיק את מה שנכתב ולרענן את הדף');await m.acquireTokenRedirect({scopes:C.scopes,account:a});throw e}};
   fs=graphStore(C,C.fleetId,'cars',token);cs=C.costsId?graphStore(C,C.costsId,'rows',token):null;
-  ph=graphPhotos(C,token);
+  ph=graphPhotos(C,token);dc=graphDocs(C,token);
   try{await load();route()}catch(e){return gate(e.message)}
   setInterval(poll,60000);document.addEventListener('visibilitychange',poll);
 }
