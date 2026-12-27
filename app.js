@@ -31,8 +31,10 @@ const paint=c=>Object.keys(PAINT).map(k=>[(c.color||'').indexOf(k),k]).filter(x=
 const mark=c=>{const k=paint(c);return `<svg class="mk" viewBox="0 0 16 30" role="img" aria-label="${k?'צבע '+esc(c.color):'צבע לא רשום'}"><path d="M1 0V28L8 22L15 28V0" fill="${PAINT[k]||'none'}" stroke="#5C6B89" stroke-width="1.2" stroke-linejoin="round" ${k?'':'stroke-dasharray="3 2"'}/></svg>`};
 const name=c=>c.nick||c.model, what=c=>[c.nick?c.model:'',c.color].filter(Boolean).map(esc).join(', ');
 const ins1=l=>worst(l.filter(x=>x.k!=='lic'&&x.k!=='reg'&&x.k!=='svc')), get=(l,k)=>l.find(x=>x.k===k);
-function tile(c){const l=its(c),m=level(c,today());return `<button class="car r${m}" data-id="${esc(c.id)}">${mark(c)}<div class="ch">${logo(c)}<div><div class="nm">${esc(name(c))}</div><div class="sub">${what(c)}</div><div class="sub">${c.driver?'נהג: '+esc(c.driver):'נהג לא רשום'}</div></div><span class="pl">${esc(c.id)}</span></div>
-  ${c.off?'<div class="sub">ירד מהכביש</div>':`<div class="gs">${(r=>gauge(r?'<span title="לפי משרד התחבורה">רישיון</span>':'רישיון',r||get(l,'lic'),c))(get(l,'reg'))}${gauge('ביטוח',ins1(l),c)}${gauge('טיפול',get(l,'svc'),c)}</div>`}</button>`}
+/* a small box: name, plate, driver and three dates. The dials are in the vehicle's card */
+const mini=(n,x)=>`<div>${n}<b class="t${x?x.lvl:0}">${!x?'לא במעקב':x.now||x.hush||!x.date?esc(left(x)):`<bdi>${dmy(x.date)}</bdi>`}</b></div>`;
+function tile(c){const l=its(c),m=level(c,today()),r=get(l,'reg');return `<button class="car r${m}" data-id="${esc(c.id)}" title="${esc([c.model,c.color].filter(Boolean).join(', '))}">${mark(c)}<div class="ch">${logo(c)}<div class="nm">${esc(name(c))}</div></div>
+  <div class="pr"><span class="pl">${esc(c.id)}</span><span class="sub">${esc(c.driver||'')}</span></div>${c.off?'<div class="sub">ירד מהכביש</div>':`<div class="ds">${mini('רישיון',r||get(l,'lic'))}${mini('ביטוח',ins1(l))}${mini('טיפול',get(l,'svc'))}</div>`}</button>`}
 function home(){
   const act=D.cars.filter(c=>!c.off), q=st.q.trim(), dig=q.replace(/\D/g,''), pool=st.off?D.cars.filter(c=>c.off):act.filter(F[st.f][1]);
   const hit=pool.filter(c=>!q||[c.nick,c.model,c.color,c.driver,c.id].join(' ').toLowerCase().includes(q.toLowerCase())||(dig&&c.id.replace(/\D/g,'').includes(dig)))

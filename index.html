@@ -43,9 +43,11 @@ dialog{border:1px solid var(--edge);border-radius:16px;padding:22px 24px;width:m
 /* the main screen: a column for every group, vehicles one under the other. One group alone spreads over the screen */
 @media(min-width:801px){body:has(.board) .in{max-width:1760px}.board{display:grid;grid-template-columns:repeat(auto-fit,minmax(218px,1fr));gap:36px 32px;overflow-x:clip;margin-top:26px}
 .board section{position:relative;min-width:0}.board section:before{content:"";position:absolute;inset-block:8px 0;inset-inline-start:-16px;border-inline-start:1px solid var(--line)}
-.board .grid{grid-template-columns:minmax(0,1fr);gap:18px}.board .cat{position:sticky;top:var(--hd,0px);z-index:3;background:var(--bg);display:block;margin:0 0 16px;padding:10px 0 8px}.board .cat .cnt{display:block;font-size:14px}
-.board .ch{flex-wrap:wrap;gap:8px 10px;padding-inline-start:18px}.board .ch .logo{width:38px;height:38px}.board .ch .logo img{width:28px;height:28px}.board .ch .logo svg{width:24px}.board .ch .nm{font-size:16px}.board .ch>div:nth-child(2){flex:1 0 calc(100% - 48px);max-width:calc(100% - 48px)}.board .ch .pl{margin-inline-start:48px}.board .car>.mk{inset-inline-start:8px}}
-.car{padding:16px 14px 14px;gap:14px;box-shadow:none}.car .gs{gap:0;border-top:1px solid var(--line);padding-top:12px}.car .g{background:none;border-radius:0;padding:0 4px}.car .g+.g{border-inline-start:1px solid var(--line)}.board .car .g{font-size:12px}.board .car .g b{font-size:12.5px;margin-top:2px}
+.board .grid{grid-template-columns:minmax(0,1fr);gap:14px}.board .cat{position:sticky;top:var(--hd,0px);z-index:3;background:var(--bg);display:block;margin:0 0 16px;padding:10px 0 8px}.board .cat .cnt{display:block;font-size:14px}
+}
+.car{padding:12px 12px 10px;gap:8px;box-shadow:none;border-top-width:3px;border-radius:12px}.car .ch{gap:8px;padding-inline-start:20px}.car .logo{width:30px;height:30px}.car .logo img{width:22px;height:22px}.car .logo svg{width:20px}.car .nm{flex:1;font-size:15.5px}.car>.mk{inset-inline-start:10px;width:11px;height:21px}
+.pr{display:flex;align-items:center;gap:10px;width:100%}.pr .pl{font-size:13px;padding:0 6px}.pr .sub{min-width:0;font-size:13.5px;line-height:1.25}
+.ds{display:grid;grid-template-columns:repeat(3,1fr);width:100%;border-top:1px solid var(--line);padding-top:8px;font-size:12px;line-height:1.4;color:var(--mut)}.ds div+div{border-inline-start:1px solid var(--line);padding-inline-start:7px}.ds b{display:block;font-weight:400;color:var(--tx);font-size:12.5px}.ds .t3{color:var(--bad);font-weight:700}.ds .t2{color:var(--warn);font-weight:700}
 .flt{gap:12px;padding-bottom:18px;border-bottom:1px solid var(--line)}.clu{margin-bottom:24px}@media(min-width:801px){.clu{padding-block:14px 10px}.dial svg{max-width:135px}.dial.big svg{max-width:205px}}
 /* frozen while scrolling, as in planning-dashboard: the header, and on a computer also the vehicle's name and buttons */
 header{position:sticky;top:0;z-index:5}html{scroll-padding-top:calc(var(--hd,0px) + 90px)}
@@ -54,5 +56,5 @@ header{position:sticky;top:0;z-index:5}html{scroll-padding-top:calc(var(--hd,0px
 </style></head><body>
 <header><div class="in"><h1><button id="ttl" title="למסך הראשי">צי רכבים</button></h1><small id="asof"></small><small id="who"></small><nav aria-label="ניווט"><button data-go="">רכבים</button><button data-go="photos">צילומים</button><button data-go="costs" id="navc" hidden>עלויות</button></nav></div></header>
 <main class="in" id="app"></main><dialog id="dlg"></dialog><div id="toast" role="status" hidden></div>
-<script src="config.js?v=20261227-110243"></script><script src="vendor/msal-browser.min.js"></script>
-<script src="store.js?v=20261227-110243"></script><script src="app.js?v=20261227-110243"></script></body></html>
+<script src="config.js?v=20261227-110907"></script><script src="vendor/msal-browser.min.js"></script>
+<script src="store.js?v=20261227-110907"></script><script src="app.js?v=20261227-110907"></script></body></html>
