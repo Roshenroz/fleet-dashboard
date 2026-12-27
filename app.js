@@ -81,7 +81,7 @@ function photosPage(){
 const cState=k=>k.off?'בוטל':k.from>today()?'עתידי':!k.to?'':k.to<today()?'הסתיים':'בתוקף';
 function contractsBox(id){
   const l=(D.contracts||[]).filter(k=>k.v===id).sort((a,b)=>(b.from||b.to).localeCompare(a.from||a.to)),ty=[...new Set(l.map(k=>k.type))].sort(),amt=k=>K.rows.find(r=>r.i===k.i)?.sum;
-  const nw='<button class="btn g0" id="newk">שורה חדשה</button>';
+  const nw=`<button class="btn" id="newk">${dc.ready?'הוספת שורה + קובץ':'הוספת שורה'}</button>`;
   if(!l.length)return `<section class="box"><div class="top"><h3>היסטוריית חוזים</h3>${nw}</div><p class="sub">לא נרשמו חוזים.</p></section>`;
   return `<section class="box"><div class="top"><h3>היסטוריית חוזים (${l.length})</h3><div class="acts">${nw}<select id="ct" aria-label="סוג חוזה"><option value="">כל הסוגים</option>${ty.map(x=>`<option>${esc(x)}</option>`).join('')}</select></div></div><div class="scr"><table id="ctb"><thead><tr><th>סוג</th><th>מתאריך</th><th>עד תאריך</th><th>מצב</th><th>חברה</th><th>מספר</th>${K?'<th>סכום</th>':''}<th>מסמכים</th></tr></thead><tbody>${l.map(k=>`<tr data-ty="${esc(k.type)}"><td>${esc(k.type)}</td><td class="n">${dmy(k.from)}</td><td class="n">${dmy(k.to)}</td><td>${cState(k)?`<span class="tag ${cState(k)==='בתוקף'?'on':''}">${cState(k)}</span>`:''}</td><td>${esc(k.by)}</td><td><bdi>${esc(k.ref)}</bdi></td>${K?`<td class="n">${amt(k)!=null?nis(amt(k)):'–'}</td>`:''}<td>${(n=>n||dc.ready?`<button class="clip ${n?'':'no'}" data-docs="${esc(k.i)}" title="${n?'מסמכים מצורפים':'צירוף מסמך'}" aria-label="${n?`מסמכים מצורפים: ${n}`:'צירוף מסמך'}">${CLIP}${n||'+'}</button>`:'')((k.docs||[]).length)}</td></tr>`).join('')}</tbody></table></div></section>`}
 const CLIP='<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.7-7.7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -92,6 +92,7 @@ async function openDoc(d){
   const ty={pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png'}[d.n.split('.').pop().toLowerCase()],w=ty?window.open('','_blank'):null;
   try{const u=URL.createObjectURL(new Blob([await dc.get(d.src)],{type:ty||'application/octet-stream'}));if(w)w.location=u;else{const a=document.createElement('a');a.href=u;a.download=d.n;a.click()}setTimeout(()=>URL.revokeObjectURL(u),6e5)}
   catch(e){w?.close();throw e}}
+const filesIn=()=>dc.ready?inp('files','מסמכים מצורפים','','wide type="file" multiple'):'';
 function docsDlg(i){
   const k=D.contracts.find(x=>x.i===i),l=k.docs||[];
   const f=form('מסמכים מצורפים',`<p class="w sub">${esc(k.type)}${k.to?', עד '+dmy(k.to):''}</p><div class="w">${l.map((d,n)=>`<div class="it"><button type="button" class="lnk doc" data-o="${n}"><bdi>${esc(d.n.replace(/\.[a-z0-9]{2,5}$/i,''))}</bdi></button><button type="button" class="lnk" data-x="${n}">הסרה</button></div>`).join('')||'<p class="sub">עוד לא צורפו מסמכים.</p>'}</div>${dc.ready?inp('files','צירוף מסמכים','','wide type="file" multiple'):''}`,async(v,f)=>{
@@ -103,7 +104,7 @@ function docsDlg(i){
 /* any contract, also an old one. A licence or insurance that ends later than what is known moves the dial too, as a renewal does */
 function newContract(c){
   const ty=[...new Set(['רישיון רכב',...INS.map(n=>'ביטוח '+n),...(D.contracts||[]).map(k=>k.type)])].filter(t=>t!=='ללא סוג באודו');
-  form('שורה חדשה בהיסטוריית החוזים',sel('t','סוג',[...ty,'אחר'],ty[0])+inp('by','חברה')+inp('from','מתאריך','','type="date" required')+inp('to','עד תאריך','','type="date"')+inp('ref','מספר פוליסה או מסמך')+money('סכום, אם ידוע')+(dc.ready?inp('files','מסמכים מצורפים','','wide type="file" multiple'):'')+'<p class="w sub">ברישיון ובביטוח, תוקף מאוחר מהקיים יעדכן גם את התאריך של הרכב.</p>',async(v,f)=>{
+  form('הוספת שורה להיסטוריית החוזים',sel('t','סוג',[...ty,'אחר'],ty[0])+inp('by','חברה')+inp('from','מתאריך','','type="date" required')+inp('to','עד תאריך','','type="date"')+inp('ref','מספר פוליסה או מסמך')+money('סכום, אם ידוע')+filesIn()+'<p class="w sub">ברישיון ובביטוח, תוקף מאוחר מהקיים יעדכן גם את התאריך של הרכב.</p>',async(v,f)=>{
     if(v.to&&v.to<v.from)throw new Error('"עד תאריך" צריך להיות אחרי "מתאריך"');const n=num(v.sum),lic=v.t==='רישיון רכב',ins=INS.find(x=>'ביטוח '+x===v.t),cur=lic?c.lic:ins&&c.ins[ins];
     const kind=lic?'רישיון':/ביטוח|פנסים|דרכים שירותי/.test(v.t)?'ביטוח':/בעלות/.test(v.t)?BUY:'אחר',pay=row(c,v.from,kind,v.t,n),k={i:pay?pay.add.i:newId(),v:c.id,type:v.t,from:v.from,to:v.to,by:v.by.trim(),ref:v.ref.trim(),off:false};
     const p=v.to&&(lic||ins)&&v.to>(cur||'')?lic?{lic:v.to}:{ins:{...c.ins,[ins]:v.to}}:{};
@@ -184,11 +185,12 @@ function renew(c){
   const w=worst(its(c).filter(x=>x.k!=='svc'&&x.k!=='reg')), names=['רישיון',...INS.map(n=>'ביטוח '+n)];
   const cur=n=>n==='רישיון'?c.lic:c.ins[n.slice(6)], nxt=n=>cur(n)?addMonths(cur(n),12):'';
   const first=w?(w.k==='lic'?'רישיון':'ביטוח '+w.k):'רישיון';
-  const f=form('חידוש רישיון או ביטוח',sel('t','מה חודש',names,first)+inp('until','בתוקף עד',nxt(first),'type="date" required')+money('עלות, אם ידועה')+inp('paid','תאריך התשלום',today(),'type="date" required')+inp('by','חברה')+inp('ref','מספר פוליסה או מסמך'),v=>{
+  const f=form('חידוש רישיון או ביטוח',sel('t','מה חודש',names,first)+inp('until','בתוקף עד',nxt(first),'type="date" required')+money('עלות, אם ידועה')+inp('paid','תאריך התשלום',today(),'type="date" required')+inp('by','חברה')+inp('ref','מספר פוליסה או מסמך')+filesIn(),async(v,f)=>{
     if(cur(v.t)&&v.until<=cur(v.t))throw new Error('התוקף החדש צריך להיות אחרי התוקף הקיים, '+dmy(cur(v.t)));
     const lic=v.t==='רישיון',k=lic?'lic':v.t.slice(6),p=lic?{lic:v.until}:{ins:{...c.ins,[k]:v.until}};if((c.hush||[]).includes(k))p.hush=c.hush.filter(x=>x!==k);
     const name=lic?'רישיון רכב':v.t,pay=row(c,v.paid,lic?'רישיון':'ביטוח',name,num(v.sum)),i=pay?pay.add.i:crypto.randomUUID?.()||Date.now()+'-'+Math.random(),d=new Date((cur(v.t)||today())+'T12:00');if(cur(v.t))d.setDate(d.getDate()+1);
-    return [{id:c.id,base:structuredClone(c),patch:p,contract:{i,v:c.id,type:name,from:cur(v.t)?iso(d):today(),to:v.until,by:v.by.trim(),ref:v.ref.trim(),off:false}},pay]});
+    const ct={i,v:c.id,type:name,from:cur(v.t)?iso(d):today(),to:v.until,by:v.by.trim(),ref:v.ref.trim(),off:false},fl=[...f.elements.files?.files||[]];if(fl.length)ct.docs=await upload(ct,fl);
+    return [{id:c.id,base:structuredClone(c),patch:p,contract:ct},pay]});
   f.elements.t.onchange=e=>f.elements.until.value=nxt(e.target.value);
 }
 function service(c){
