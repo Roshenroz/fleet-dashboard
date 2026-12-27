@@ -39,8 +39,12 @@ dl{display:grid;grid-template-columns:120px 1fr;gap:8px 14px;margin:0}dt{color:v
 dialog{border:1px solid var(--edge);border-radius:16px;padding:22px 24px;width:min(560px,94vw);color:var(--tx);background:var(--pan)}dialog::backdrop{background:rgba(38,46,64,.55)}.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px}.w{grid-column:1/-1}form label{font-size:14px;color:var(--mut)}form label input,form label select{display:block;width:100%;margin-top:3px;color:var(--tx);font-size:16px}form label.ck input{display:inline;width:auto;margin-inline-end:8px}.er{color:var(--bad);min-height:1.5em;margin:8px 0 0}
 #toast{position:fixed;bottom:18px;inset-inline:0;margin:auto;width:max-content;max-width:92vw;background:var(--tx);color:var(--bg);border-radius:8px;padding:10px 20px}
 @media(max-width:800px){.in{padding-inline:14px}.clu{grid-template-columns:1fr 1fr;border-radius:28px;padding:14px 10px}.dial.big{grid-column:1/-1;grid-row:1}.dial.big svg{max-width:210px}.dial svg{max-width:120px}.grid{grid-template-columns:minmax(0,1fr)}.cols{grid-template-columns:minmax(0,1fr)}nav{width:100%;margin:0}nav button{flex:1}.flt input{flex:1 1 100%}.acts .btn{flex:1 1 40%}h2{font-size:23px}.gs.xl{grid-template-columns:1fr 1fr}dl{grid-template-columns:100px 1fr}}
+/* frozen while scrolling, as in planning-dashboard: the header, and on a computer also the vehicle's name and buttons */
+header{position:sticky;top:0;z-index:5}html{scroll-padding-top:calc(var(--hd,0px) + 90px)}
+@media(min-width:801px){.fix{position:sticky;top:var(--hd,0px);z-index:4;background:var(--bg);padding:8px 0;margin:0 0 8px;border-bottom:1px solid var(--line)}.fix .logo.xl{width:60px;height:60px}.fix .logo.xl img{width:46px;height:46px}}
+@media(max-width:800px){header .in{padding-block:8px;gap:4px 12px}header h1{font-size:19px}nav button{padding-block:4px}}
 </style></head><body>
 <header><div class="in"><h1>צי רכבים</h1><small id="asof"></small><small id="who"></small><nav aria-label="ניווט"><button data-go="">רכבים</button><button data-go="photos">צילומים</button><button data-go="costs" id="navc" hidden>עלויות</button></nav></div></header>
 <main class="in" id="app"></main><dialog id="dlg"></dialog><div id="toast" role="status" hidden></div>
-<script src="config.js?v=20261227-100454"></script><script src="vendor/msal-browser.min.js"></script>
-<script src="store.js?v=20261227-100454"></script><script src="app.js?v=20261227-100454"></script></body></html>
+<script src="config.js?v=20261227-100628"></script><script src="vendor/msal-browser.min.js"></script>
+<script src="store.js?v=20261227-100628"></script><script src="app.js?v=20261227-100628"></script></body></html>
