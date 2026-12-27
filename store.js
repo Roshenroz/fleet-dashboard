@@ -6,6 +6,12 @@ const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${Str
 function addMonths(s,m){const d=new Date(s+'T12:00'),n=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+m);d.setDate(Math.min(n,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return iso(d)}
 const daysTo=(s,today)=>Math.round((new Date(s+'T12:00')-new Date(today+'T12:00'))/864e5);
 const WARN=30, INS=['חובה','מקיף',"צד ג'"];
+/* The next service by odometer: svc.km (at the last service) + svc.step (km between services, STEP when empty). Computed, never stored. */
+const STEP=10000, KMWARN=1000, nextKm=c=>c.svc?.km&&c.svc.every!==0?c.svc.km+(c.svc.step||STEP):null;
+/* The tyre's year: 2023, or the 4 digits of its DOT code (week + year: 2319 = week 23 of 2019) */
+function dotYear(s,today){const n=String(s??'').trim(),y=+today.slice(0,4);if(!n)return null;
+  if(/^\d{4}$/.test(n)){if(+n>=2000&&+n<=y)return +n;const w=+n.slice(0,2),d=2000+ +n.slice(2);if(w>=1&&w<=53&&d<=y)return d}
+  throw new Error('שנת הצמיגים: שנה כמו 2023, או 4 הספרות של קוד DOT')}
 /* Everything that is watched on one vehicle. lvl: 3 passed or needed now, 2 within 30 days, 1 no date, 0 fine */
 function items(c,today){
   if(c.off)return [];
@@ -20,7 +26,10 @@ function items(c,today){
   const s=c.svc||{};
   if(s.state==='בטיפול')out.push({k:'svc',name:'בטיפול עכשיו',date:'',days:null,lvl:2,now:true});
   else if(s.state==='צריך טיפול')out.push({k:'svc',name:'צריך טיפול',date:'',days:null,lvl:3,now:true});
-  else if(s.every)add('svc','טיפול',s.last?addMonths(s.last,s.every):'',true);
+  else if(s.every){add('svc','טיפול',s.last?addMonths(s.last,s.every):'',true);
+    // whichever comes first, date or odometer
+    const n=nextKm(c),l=n&&c.km?n-c.km:null,lvl=l==null||l>KMWARN?0:l<=0?3:2,x=out.at(-1);
+    if(lvl>x.lvl||(lvl&&x.lvl===1))out[out.length-1]={k:'svc',name:l<=0?`עבר ב-${(-l).toLocaleString('en')} ק"מ`:`עוד ${l.toLocaleString('en')} ק"מ`,date:'',days:null,lvl,now:true}}
   return out;
 }
 const level=(c,t)=>Math.max(0,...items(c,t).map(x=>x.lvl));
@@ -93,4 +102,4 @@ function graphPhotos(C,token){
 const demoPhotos=()=>({put:b=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=no;f.readAsDataURL(b)}),url:async s=>s});
 /* The draft: changes stay in this page only. */
 function demoStore(doc){let v=1;return {async tag(){return v},async read(){return {doc:structuredClone(doc),tag:v}},async write(d,t){if(t!==v)return false;doc=structuredClone(d);v++;return true}}}
-if(typeof module!=='undefined')module.exports={graphStore,graphPhotos,beltDue,addMonths,items,level,changeCar,changeCost,changePhoto,shots,monthOf,save,demoStore,Conflict};
+if(typeof module!=='undefined')module.exports={nextKm,dotYear,graphStore,graphPhotos,beltDue,addMonths,items,level,changeCar,changeCost,changePhoto,shots,monthOf,save,demoStore,Conflict};
