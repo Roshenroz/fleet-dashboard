@@ -73,6 +73,23 @@ function changeCost(doc,ch,who,at){
   else{const r=doc.rows.find(x=>x.i===ch.del);if(r){doc.rows=doc.rows.filter(x=>x!==r);doc.log.push({at,who,id:r.v,field:'cost',old:r,new:null})}}
   return doc;
 }
+/* Fines, accidents and other events: `events` in the costs file. {set: event, base} adds or replaces, {del: id, base} deletes; `cost` is a change for changeCost, in the same save */
+function changeEvent(doc,ch,who,at){
+  doc=structuredClone(doc);doc.events=doc.events||[];const n=ch.set||null,r=doc.events.find(x=>x.i===(n?n.i:ch.del))||null;
+  if(!same(r,n)){if(!same(r,ch.base||null))throw new Conflict(['event']);doc.events=n?r?doc.events.map(x=>x===r?n:x):[...doc.events,n]:doc.events.filter(x=>x!==r);doc.log.push({at,who,id:(n||r).v,field:'event',old:r,new:n})}
+  return ch.cost?changeCost(doc,ch.cost,who,at):doc;
+}
+/* what still has to be done about an event: [{lvl, text}], lvl as in items() */
+const ESTATES={'דוח':['לתשלום','שולם','הוסב לנהג','בערעור','בוטל'],'תאונה':['בטיפול','אצל הביטוח','נסגר'],'אירוע אחר':['פתוח','נסגר']}, EDONE=['שולם','הוסב לנהג','בוטל','נסגר'];
+function todoOf(e,today){
+  const o=[],d=e.due?e.due.split('-').reverse().map(Number).join('.'):'';
+  if(!e.state)o.push({k:'state',lvl:1,text:'צריך לעדכן מצב'});
+  else if(e.kind==='דוח'&&e.state==='לתשלום')o.push({k:'pay',lvl:!e.due?1:e.due<today?3:e.due<=addDays(today,7)?2:1,text:!e.due?'לתשלום, חסר מועד אחרון':e.due<today?`מועד התשלום עבר ב-${d}`:`לתשלום עד ${d}`});
+  else if(!EDONE.includes(e.state))o.push({k:'open',lvl:1,text:e.state});
+  if(e.kind==='דוח'&&!['הוסב לנהג','בוטל'].includes(e.state)&&e.state){if(!e.chTo)o.push({k:'ch',lvl:1,text:'לא הוחלט אם לחייב'});else if(e.chTo!=='לא לחייב'&&!e.chDone)o.push({k:'ch',lvl:2,text:e.chTo==='העובד'?'לחייב את העובד':'לחייב דרך '+e.chTo})}
+  return o;
+}
+const addDays=(s,n)=>{const d=new Date(s+'T12:00');d.setDate(d.getDate()+n);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 /* Photos: one row each, in the fleet file. {i, v: vehicle, date, kind, km, src: picture in SharePoint (or data: in the draft)} */
 const brief=p=>({kind:p.kind,date:p.date,...(p.km?{km:p.km}:{})});
 function changePhoto(doc,ch,who,at){
@@ -107,7 +124,7 @@ function changeContract(doc,ch,who,at){
 }
 const docDir=t=>/בעלות|הורדה מהכביש/.test(t)?'רכישה ומכירה':/ביטוח|פנסים|דרכים שירותי/.test(t)?'ביטוח':/רישיון|טסט|משרד התחבורה/.test(t)?'רישיון':'אחר';
 /* the kinds of a service row: its own, and what its text mentions (a service that also changed tyres is found under both) */
-const STYPES=['טיפול','החלפת צמיגים','תיקון פנצ\'ר','תיקון','בלמים','מצבר','חשמל ופנסים','שמשות','פחחות וצבע','הכנה לטסט','גרירה','תאונה','תיעוד אחר'];
+const STYPES=['טיפול','החלפת צמיגים','תיקון פנצ\'ר','תיקון','בלמים','מצבר','חשמל ופנסים','שמשות','פחחות וצבע','הכנה לטסט','גרירה','תיעוד אחר'];
 const SAYS=[['החלפת צמיגים',/צמיג/],['תיקון פנצ\'ר',/פנצ/],['בלמים',/בלם|בלמים|בלמי/],['מצבר',/מצבר/],['חשמל ופנסים',/חשמל|פנס/],['שמשות',/שמש/],['פחחות וצבע',/פחחות/],['הכנה לטסט',/טסט/],['גרירה',/גריר/]];
 const tagsOf=s=>[...new Set([s.type,...SAYS.filter(([,re])=>re.test(s.what||'')).map(([k])=>k)])];
 /* The vehicle's last service after its rows changed: svc, or null when it stays. It moves only if the changed row had set it, or a service is newer */
@@ -165,4 +182,4 @@ const demoDocs=()=>{const m={};return {ready:true,put:async f=>{const i='d'+Obje
 const demoPhotos=()=>({put:b=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=no;f.readAsDataURL(b)}),url:async s=>s});
 /* The draft: changes stay in this page only. */
 function demoStore(doc){let v=1;return {async tag(){return v},async read(){return {doc:structuredClone(doc),tag:v}},async write(d,t){if(t!==v)return false;doc=structuredClone(d);v++;return true}}}
-if(typeof module!=='undefined')module.exports={svcAfter,tagsOf,testOf,nextKm,dotYear,graphStore,graphPhotos,beltDue,addMonths,items,level,changeCar,changeCost,changePhoto,changeContract,datesAfter,docDir,cleanName,graphDocs,shots,monthOf,save,demoStore,Conflict};
+if(typeof module!=='undefined')module.exports={changeEvent,todoOf,svcAfter,tagsOf,testOf,nextKm,dotYear,graphStore,graphPhotos,beltDue,addMonths,items,level,changeCar,changeCost,changePhoto,changeContract,datesAfter,docDir,cleanName,graphDocs,shots,monthOf,save,demoStore,Conflict};

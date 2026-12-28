@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id), app=$('app'), C=window.CFG||{}, demo=!!
 let D=null, K=null, fs=null, cs=null, ph=null, dc=null, TF=null, TC=null, ME='', busy=false, year=null;      // K = the costs file; null = no access to amounts
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'), today=()=>iso(new Date());
 const dmy=s=>s?s.split('-').reverse().map(Number).join('.'):'', nis=n=>Math.round(n).toLocaleString('he-IL')+' ₪', sum=a=>a.reduce((t,r)=>t+r.sum,0);
-const KINDS=['טיפול','תיקון','ביטוח','רישיון','דלק','כביש 6','רכישה והעברת בעלות','אחר'], BUY='רכישה והעברת בעלות';
+const KINDS=['טיפול','תיקון','ביטוח','רישיון','דלק','כביש 6','דוחות וקנסות','רכישה והעברת בעלות','אחר'], BUY='רכישה והעברת בעלות';
 const st={by:'cat',f:'',cat:null,q:'',off:false}, its=c=>items(c,today());
 const who=x=>x.k==='lic'?D.owners.lic:x.k==='reg'?D.owners.test:x.k==='svc'?D.owners.svc:D.owners.ins;
 const left=x=>x.now?x.name:x.lvl===1?'חסר תאריך':x.hush?'לא לחדש':x.days<0?(x.days===-1?'עבר אתמול':`עבר לפני ${-x.days} ימים`):x.days===0?'היום':x.days===1?'מחר':x.days<=60?`עוד ${x.days} ימים`:'תקין';
@@ -100,14 +100,14 @@ async function openDoc(d){
   try{const u=URL.createObjectURL(new Blob([await dc.get(d.src)],{type:ty||'application/octet-stream'}));if(w)w.location=u;else{const a=document.createElement('a');a.href=u;a.download=d.n;a.click()}setTimeout(()=>URL.revokeObjectURL(u),6e5)}
   catch(e){w?.close();throw e}}
 const filesIn=()=>dc.ready?inp('files','מסמכים מצורפים','','wide type="file" multiple'):'';
-const sDir=t=>t==='תאונה'?'תאונות ואירועים':'טיפולים';
+const sDir=()=>'טיפולים', eDir=k=>k==='דוח'?'קנסות ודלק':'תאונות ואירועים';
 function docsDlg(i,list='contracts'){
-  const k=D[list].find(x=>x.i===i),dir=list==='services'?sDir(k.type):null,l=k.docs||[];
-  const f=form('מסמכים מצורפים',`<p class="w sub">${esc(k.type)}${k.to?', עד '+dmy(k.to):k.date?', '+dmy(k.date):''}</p><div class="w">${l.map((d,n)=>`<div class="it"><button type="button" class="lnk doc" data-o="${n}"><bdi>${esc(d.n.replace(/\.[a-z0-9]{2,5}$/i,''))}</bdi></button><button type="button" class="lnk" data-x="${n}">הסרה</button></div>`).join('')||'<p class="sub">עוד לא צורפו מסמכים.</p>'}</div>${dc.ready?inp('files','צירוף מסמכים','','wide type="file" multiple'):''}`,async(v,f)=>{
-    const fl=[...f.elements.files?.files||[]];if(!fl.length)throw new Error('לא נבחר קובץ');return [null,null,null,{list,id:i,docs:await upload(k,fl,dir)}]},'צירוף');
+  const ev=list==='events',k=(ev?K:D)[list].find(x=>x.i===i),dir=ev?eDir(k.kind):list==='services'?sDir(k.type):null,l=k.docs||[];
+  const f=form('מסמכים מצורפים',`<p class="w sub">${esc(k.type||k.kind)}${k.to?', עד '+dmy(k.to):k.date?', '+dmy(k.date):''}</p><div class="w">${l.map((d,n)=>`<div class="it"><button type="button" class="lnk doc" data-o="${n}"><bdi>${esc(d.n.replace(/\.[a-z0-9]{2,5}$/i,''))}</bdi></button><button type="button" class="lnk" data-x="${n}">הסרה</button></div>`).join('')||'<p class="sub">עוד לא צורפו מסמכים.</p>'}</div>${dc.ready?inp('files','צירוף מסמכים','','wide type="file" multiple'):''}`,async(v,f)=>{
+    const fl=[...f.elements.files?.files||[]];if(!fl.length)throw new Error('לא נבחר קובץ');const nw=await upload(k,fl,dir);return ev?[null,null,null,null,{set:{...k,docs:[...l,...nw]},base:k}]:[null,null,null,{list,id:i,docs:nw}]},'צירוף');
   if(!dc.ready)f.querySelector('[type=submit]').hidden=true;$('no').textContent='סגירה';
   f.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>openDoc(l[b.dataset.o]).catch(e=>f.querySelector('.er').textContent=e.message));
-  f.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{const d=l[b.dataset.x];form('הסרת מסמך',`<p class="w">${esc(d.n)}<br><span class="sub">המסמך יוסר מהשורה. הקובץ עצמו נשאר בשרפוינט.</span></p>`,()=>[null,null,null,{list,id:i,del:d.src}],'הסרה')});
+  f.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{const d=l[b.dataset.x];form('הסרת מסמך',`<p class="w">${esc(d.n)}<br><span class="sub">המסמך יוסר מהשורה. הקובץ עצמו נשאר בשרפוינט.</span></p>`,()=>ev?[null,null,null,null,{set:{...k,docs:l.filter(x=>x!==d)},base:k}]:[null,null,null,{list,id:i,del:d.src}],'הסרה')});
 }
 const what1=r=>r.what+(r.lit!=null?`, ${lit(r.lit)}`:'');
 const costKind=t=>t==='רישיון רכב'?'רישיון':/בעלות/.test(t)?BUY:/ביטוח|פנסים|דרכים שירותי/.test(t)?'ביטוח':'אחר';
@@ -115,10 +115,10 @@ const costKind=t=>t==='רישיון רכב'?'רישיון':/בעלות/.test(t)?
 const moved=(c,p)=>!p?'':'lic' in p?`תאריך הרישיון של הרכב ישתנה ל-${p.lic?dmy(p.lic):'ריק'}.`:Object.keys(p.ins).filter(k=>p.ins[k]!==c.ins[k]).map(k=>`תאריך ביטוח ${esc(k)} של הרכב ישתנה ל-${p.ins[k]?dmy(p.ins[k]):'ריק'}.`).join(' ');
 function editContract(c,i){
   const k=structuredClone(D.contracts.find(x=>x.i===i)),r=K?.rows.find(x=>x.i===i),ty=[...new Set([k.type,'רישיון רכב',...INS.map(n=>'ביטוח '+n),...D.contracts.map(x=>x.type)])],carCh=p=>p?{id:c.id,base:structuredClone(c),patch:p}:null;
-  const f=form('עריכת שורה',sel('t','סוג',ty,k.type)+inp('by','חברה',k.by)+inp('from','מתאריך',k.from,'type="date"')+inp('to','עד תאריך',k.to,'type="date"')+inp('ref','מספר פוליסה או מסמך',k.ref)+(K?inp('sum','סכום, אם ידוע',r?.sum??'','inputmode="decimal"'):'')+sel('off','מצב',['פעיל','בוטל'],k.off?'בוטל':'פעיל')+'<div class="w"><button type="button" class="lnk t3" id="drop">מחיקת השורה</button></div>',v=>{
+  const f=form('עריכת שורה',sel('t','סוג',ty,k.type)+inp('by','חברה',k.by)+inp('from','מתאריך',k.from,'type="date"')+inp('to','עד תאריך',k.to,'type="date"')+inp('ref','מספר פוליסה או מסמך',k.ref)+(K?inp('sum','סכום, אם ידוע',r?.sum??'','inputmode="decimal"')+payIn(r?r.pay||'':undefined):'')+sel('off','מצב',['פעיל','בוטל'],k.off?'בוטל':'פעיל')+'<div class="w"><button type="button" class="lnk t3" id="drop">מחיקת השורה</button></div>',v=>{
     if(v.to&&v.from&&v.to<v.from)throw new Error('"עד תאריך" צריך להיות אחרי "מתאריך"');
     const n={...k,type:v.t,from:v.from,to:v.to,by:v.by.trim(),ref:v.ref.trim(),off:v.off==='בוטל'},patch=Object.fromEntries(['type','from','to','by','ref','off'].map(x=>[x,n[x]])),p=datesAfter(c,D.contracts.map(x=>x.i===i?n:x),k,n);
-    let cost=null;if(K){const s=num(v.sum);if(s==null){if(r)cost={del:i}}else if(!r)cost=row(c,v.from||today(),costKind(v.t),v.t,s),cost={set:{...cost.add,i}};else if(s!==r.sum||v.t!==k.type)cost={set:{...r,sum:s,...(v.t!==k.type?{kind:costKind(v.t),what:v.t}:{})}}}
+    let cost=null;if(K){const s=num(v.sum);if(s==null){if(r)cost={del:i}}else if(!r)cost=row(c,v.from||today(),costKind(v.t),v.t,s,payOf(v)),cost={set:{...cost.add,i}};else{const x=withPay({...r,sum:s,...(v.t!==k.type?{kind:costKind(v.t),what:v.t}:{})},payOf(v));if(!same(x,r))cost={set:x,base:r}}}
     return [null,cost,null,{id:i,base:k,patch,car:carCh(p)}]});
   $('drop').onclick=()=>{const p=datesAfter(c,D.contracts.filter(x=>x.i!==i),k,null);
     form('מחיקת שורה',`<p class="w">${esc(k.type)}${k.from?`, מ-${dmy(k.from)}`:''}${k.to?` עד ${dmy(k.to)}`:''}${k.by?', '+esc(k.by):''}</p><p class="w sub">${[r?`גם הסכום ${nis(r.sum)} יימחק מהעלויות.`:'',k.docs?.length?'המסמכים יוסרו מהדשבורד, והקבצים נשארים בשרפוינט.':'',moved(c,p)].filter(Boolean).join('<br>')}</p>`,()=>[null,r?{del:i}:null,null,{id:i,base:k,drop:true,car:carCh(p)}],'מחיקה')};
@@ -128,7 +128,7 @@ function newContract(c){
   const ty=[...new Set(['רישיון רכב',...INS.map(n=>'ביטוח '+n),...(D.contracts||[]).map(k=>k.type)])].filter(t=>t!=='ללא סוג באודו');
   form('הוספת שורה להיסטוריית החוזים',sel('t','סוג',[...ty,'אחר'],ty[0])+inp('by','חברה')+inp('from','מתאריך','','type="date" required')+inp('to','עד תאריך','','type="date"')+inp('ref','מספר פוליסה או מסמך')+money('סכום, אם ידוע')+filesIn()+'<p class="w sub">ברישיון ובביטוח, תוקף מאוחר מהקיים יעדכן גם את התאריך של הרכב.</p>',async(v,f)=>{
     if(v.to&&v.to<v.from)throw new Error('"עד תאריך" צריך להיות אחרי "מתאריך"');const n=num(v.sum),lic=v.t==='רישיון רכב',ins=INS.find(x=>'ביטוח '+x===v.t),cur=lic?c.lic:ins&&c.ins[ins];
-    const pay=row(c,v.from,costKind(v.t),v.t,n),k={i:pay?pay.add.i:newId(),v:c.id,type:v.t,from:v.from,to:v.to,by:v.by.trim(),ref:v.ref.trim(),off:false};
+    const pay=row(c,v.from,costKind(v.t),v.t,n,payOf(v)),k={i:pay?pay.add.i:newId(),v:c.id,type:v.t,from:v.from,to:v.to,by:v.by.trim(),ref:v.ref.trim(),off:false};
     const p=v.to&&(lic||ins)&&v.to>(cur||'')?lic?{lic:v.to}:{ins:{...c.ins,[ins]:v.to}}:{};
     const fl=[...f.elements.files?.files||[]];if(fl.length)k.docs=await upload(k,fl);
     return [{id:c.id,base:structuredClone(c),patch:p,contract:k},pay]});
@@ -141,8 +141,8 @@ function planBox(c){
   return `<section class="box"><h3>טיפולים לפי היצרן</h3>${late.map(i=>`<p class="t3"><b>רצועת תזמון:</b> לפי ${i.q==='weak'?'מקור לא ודאי':'ההמלצה'} (${every(i)}) המועד כבר עבר. לא מצאתי רישום של החלפה, לבדוק מול המוסך.</p>`).join('')}
   ${l.length?`<div class="scr"><table id="plan"><thead><tr><th>מה</th><th>כל כמה זמן</th><th>הערה</th><th>מקור</th></tr></thead><tbody>${l.map(i=>`<tr><td>${esc(i.name)}</td><td>${every(i)}</td><td>${esc(i.note)}</td><td><a href="${esc(i.src)}" target="_blank" rel="noopener">${QT[i.q]}</a></td></tr>`).join('')}</tbody></table></div><p class="sub">המוקדם מבין השניים. באבק, בחום ובנסיעות קצרות כדאי להקדים. זו המלצה בלבד, שעון הטיפול למעלה פועל לפי הנוהל שלכם.</p>`:'<p class="sub">לא נמצאו נתוני יצרן אמינים לדגם הזה. אפשר לקחת אותם מספר הרכב.</p>'}<p class="sub"><b>צמיגים:</b> <a href="https://he.wikisource.org/wiki/תקנות_התעבורה" target="_blank" rel="noopener">לפי התקנות</a> עומק החריצים הוא 2 מ"מ לפחות. מתמונה אי אפשר למדוד, צריך מד עומק.</p></section>`}
 const TY={'תקין':0,'לבדוק':2,'להחליף':3}, kmf=n=>`<bdi>${n.toLocaleString('he-IL')}</bdi> ק"מ`;
-const FN={nick:'כינוי',tyre:'מידת צמיגים',tyreYear:'שנת ייצור הצמיגים',tyreState:'מצב הצמיגים',contract:'חוזה',service:'שירות',doc:'מסמך',photo:'תמונה',new:'רכב חדש',model:'דגם',brand:'יצרן',cat:'קטגוריה',off:'ירד מהכביש',driver:'נהג',color:'צבע',lic:'תוקף רישיון',ins:'ביטוחים',svc:'טיפול',test:'טסט אחרון',km:'קילומטראז\'',hush:'לא לחדש',note:'הערה',link:'תיקיית מסמכים',cost:'עלות'};
-const show=(k,v)=>v==null||v===''?'ריק':k==='contract'?typeof v==='string'?v:`${v.type} עד ${dmy(v.to)}`:k==='service'?typeof v==='string'?v:`${v.type} ${dmy(v.date)}${v.what?', '+v.what:''}`:k==='photo'?`${KIND[v.kind]} ${dmy(v.date)}${v.km?', '+v.km.toLocaleString('he-IL')+' ק"מ':''}`:k==='cost'?`${v.kind} ${dmy(v.date)}, ${nis(v.sum)}`:k==='ins'?Object.entries(v).map(([a,b])=>a+' '+dmy(b)).join(', ')||'ריק':k==='svc'?[v.state,v.last&&'אחרון '+dmy(v.last),v.km&&`ב-${v.km.toLocaleString('he-IL')} ק"מ`,v.step&&`כל ${v.step.toLocaleString('he-IL')} ק"מ`,v.note].filter(Boolean).join(', ')||'ריק':k==='hush'?(v.length?'כן':'לא'):v===true?'כן':v===false?'לא':/^\d{4}-\d\d-\d\d$/.test(v)?dmy(v):String(v);
+const FN={nick:'כינוי',tyre:'מידת צמיגים',tyreYear:'שנת ייצור הצמיגים',tyreState:'מצב הצמיגים',contract:'חוזה',service:'שירות',event:'דוח או אירוע',doc:'מסמך',photo:'תמונה',new:'רכב חדש',model:'דגם',brand:'יצרן',cat:'קטגוריה',off:'ירד מהכביש',driver:'נהג',color:'צבע',lic:'תוקף רישיון',ins:'ביטוחים',svc:'טיפול',test:'טסט אחרון',km:'קילומטראז\'',hush:'לא לחדש',note:'הערה',link:'תיקיית מסמכים',cost:'עלות'};
+const show=(k,v)=>v==null||v===''?'ריק':k==='contract'?typeof v==='string'?v:`${v.type} עד ${dmy(v.to)}`:k==='event'?[v.kind,dmy(v.date),v.state,v.docs?.length?v.docs.length+' מסמכים':''].filter(Boolean).join(', '):k==='service'?typeof v==='string'?v:`${v.type} ${dmy(v.date)}${v.what?', '+v.what:''}`:k==='photo'?`${KIND[v.kind]} ${dmy(v.date)}${v.km?', '+v.km.toLocaleString('he-IL')+' ק"מ':''}`:k==='cost'?`${v.kind} ${dmy(v.date)}, ${nis(v.sum)}`:k==='ins'?Object.entries(v).map(([a,b])=>a+' '+dmy(b)).join(', ')||'ריק':k==='svc'?[v.state,v.last&&'אחרון '+dmy(v.last),v.km&&`ב-${v.km.toLocaleString('he-IL')} ק"מ`,v.step&&`כל ${v.step.toLocaleString('he-IL')} ק"מ`,v.note].filter(Boolean).join(', ')||'ריק':k==='hush'?(v.length?'כן':'לא'):v===true?'כן':v===false?'לא':/^\d{4}-\d\d-\d\d$/.test(v)?dmy(v):String(v);
 function card(id){
   const c=D.cars.find(x=>x.id===id);if(!c){location.hash='';return}
   const l=its(c), rows=K?K.rows.filter(r=>r.v===id).sort((a,b)=>b.date.localeCompare(a.date)):[], log=[...D.log,...(K?K.log:[])].filter(x=>x.id===id).sort((a,b)=>b.at.localeCompare(a.at)), s=c.svc||{};
@@ -154,12 +154,13 @@ function card(id){
   <div class="pics">${(D.photos||[]).filter(p=>p.v===id).sort((a,b)=>b.date.localeCompare(a.date)).map(p=>`<figure><button data-big="${esc(p.i)}" aria-label="הגדלת התמונה"><img data-p="${esc(p.i)}" alt="${KIND[p.kind]} ${dmy(p.date)}"></button><figcaption>${KIND[p.kind]}, ${dmy(p.date)}${p.km?`<br>${p.km.toLocaleString('he-IL')} ק"מ`:''} <button class="lnk" data-delp="${esc(p.i)}">מחיקה</button></figcaption></figure>`).join('')}</div></section>
   ${planBox(c)}
   ${servicesBox(id)}
+  ${K?`<section class="box"><div class="top"><h3>דוחות ואירועים</h3><button class="btn" data-ne>הוספת דוח או אירוע</button></div>${evTable((K.events||[]).filter(e=>e.v===id),false)}</section>`:''}
   ${contractsBox(id)}
   ${K?fuelBox(rows):''}${K?`<section class="box"><h3>עלויות</h3>${rows.length?`<div class="scr"><table><thead><tr><th>תאריך</th><th>סוג</th><th>פירוט</th><th>סכום</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td class="n">${dmy(r.date)}</td><td>${esc(r.kind)}</td><td>${esc(what1(r))}${r.check?` <span class="tag">${esc(r.check)}</span>`:''}</td><td class="n">${nis(r.sum)}</td><td><button class="lnk" data-ec="${esc(r.i)}">עריכה</button></td></tr>`).join('')}</tbody><tfoot><tr><td colspan="3">סך הכול</td><td class="n">${nis(sum(rows))}</td><td></td></tr></tfoot></table></div>`:'<p class="sub">לא נרשמו עלויות.</p>'}</section>`:''}
   <section class="box"><h3>היסטוריית שינויים</h3>${log.map(x=>`<div class="it"><div>${FN[x.field]||esc(x.field)}: ${esc(show(x.field,x.old))} ← ${esc(show(x.field,x.new))}</div><span class="sub">${esc(x.who)}, ${new Date(x.at).toLocaleDateString('he-IL')}</span></div>`).join('')||'<p class="sub">עוד לא נעשו שינויים בדשבורד.</p>'}</section>`;
   $('back').onclick=()=>location.hash='';$('edit').onclick=()=>editCar(c);if(!c.off){$('renew').onclick=()=>renew(c);$('svc').onclick=()=>service(c)}if(K)$('cost').onclick=()=>costDlg(null,c.id);
   if($('ct'))$('ct').onchange=e=>document.querySelectorAll('#ctb tbody tr').forEach(r=>r.hidden=!!e.target.value&&r.dataset.ty!==e.target.value);
-  if($('newk'))$('newk').onclick=()=>newContract(c);app.querySelectorAll('[data-ek]').forEach(b=>b.onclick=()=>editContract(c,b.dataset.ek));app.querySelectorAll('[data-docs]').forEach(b=>b.onclick=()=>docsDlg(b.dataset.docs,b.dataset.l));$('news').onclick=()=>serviceDlg(c);app.querySelectorAll('[data-es]').forEach(b=>b.onclick=()=>serviceDlg(c,b.dataset.es));
+  if($('newk'))$('newk').onclick=()=>newContract(c);app.querySelectorAll('[data-ek]').forEach(b=>b.onclick=()=>editContract(c,b.dataset.ek));$('news').onclick=()=>serviceDlg(c);evBtns(c.id);app.querySelectorAll('[data-es]').forEach(b=>b.onclick=()=>serviceDlg(c,b.dataset.es));
   if($('sv'))$('sv').onchange=e=>document.querySelectorAll('#svb tbody tr').forEach(r=>r.hidden=!!e.target.value&&!r.dataset.ty.split('|').includes(e.target.value));
   $('photo').onclick=()=>addPhoto(c);app.querySelectorAll('[data-shot]').forEach(b=>b.onclick=()=>addPhoto(c,b.dataset.shot));loadPics();
   app.querySelectorAll('[data-big]').forEach(b=>b.onclick=()=>{const d=$('dlg');d.innerHTML=`<img class="bigp" alt=""><div class="acts"><button class="btn g0">סגירה</button></div>`;d.querySelector('img').src=b.querySelector('img').src;d.querySelector('button').onclick=()=>d.close();d.showModal()});
@@ -207,12 +208,16 @@ function costs(){
 /* ---------- forms: make(values) returns [change to the vehicle or null, change to the costs or null] ---------- */
 const inp=(n,l,v='',a='')=>`<label ${a.includes('wide')?'class="w"':''}>${l}<input name="${n}" value="${esc(v)}" ${a.replace('wide','')}></label>`;
 const sel=(n,l,o,v)=>`<label>${l}<select name="${n}">${o.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`;
-const money=l=>K?inp('sum',l,'','inputmode="decimal"'):'';
+/* how it was paid: a name and the last 4 digits only. The usual one comes first, from the costs file */
+const payIn=v=>K?inp('pay','אמצעי תשלום',v??K.pays?.[0]??'','list="pays" maxlength="30" placeholder="שם ו-4 ספרות אחרונות"'):'';
+const payOf=v=>{const s=(v.pay||'').trim();if(/\d{5,}/.test(s.replace(/[\s-]/g,'')))throw new Error('באמצעי התשלום כותבים רק 4 ספרות אחרונות');return s};
+const withPay=(r,s)=>{const x={...r};if(s)x.pay=s;else delete x.pay;return x};
+const money=l=>K?inp('sum',l,'','inputmode="decimal"')+payIn():'';
 const num=s=>{s=String(s??'').replace(/[,\s₪]/g,'');if(!s)return null;const n=Number(s);if(!Number.isFinite(n)||n<=0)throw new Error('צריך להזין מספר גדול מאפס');return n};
 const past=d=>{if(d>today())throw new Error('התאריך עוד לא הגיע');return d};
-const row=(c,date,kind,what,s)=>s==null?null:{add:{i:crypto.randomUUID?.()||Date.now()+'-'+Math.random(),v:c.id,date,kind,what,sum:s}};
+const row=(c,date,kind,what,s,pay)=>s==null?null:{add:withPay({i:newId(),v:c.id,date,kind,what,sum:s},pay)};
 function form(title,body,make,ok='שמירה'){
-  const d=$('dlg');d.innerHTML=`<form><h3>${title}</h3><div class="g2">${body}</div><p class="er" role="alert"></p><div class="acts"><button class="btn" type="submit">${ok}</button><button class="btn g0" type="button" id="no">ביטול</button></div></form>`;
+  const d=$('dlg');d.innerHTML=`<form><h3>${title}</h3><div class="g2">${body}</div><datalist id="pays">${[...new Set([...(K?.pays||[]),...(K?.rows||[]).map(r=>r.pay).filter(Boolean)])].map(x=>`<option value="${esc(x)}">`).join('')}</datalist><p class="er" role="alert"></p><div class="acts"><button class="btn" type="submit">${ok}</button><button class="btn g0" type="button" id="no">ביטול</button></div></form>`;
   const f=d.querySelector('form'),b=f.querySelector('[type=submit]');$('no').onclick=()=>d.close();let mk=null,carDone=false;
   f.onsubmit=async e=>{e.preventDefault();if(busy)return;const er=f.querySelector('.er');er.textContent='';
     busy=b.disabled=true;
@@ -221,6 +226,7 @@ function form(title,body,make,ok='שמירה'){
       if(mk[2])D=await save(fs,changePhoto,mk[2],ME);
       if(mk[3])D=await save(fs,changeContract,mk[3],ME);
       if(mk[1])K=await save(cs,changeCost,mk[1],ME);
+      if(mk[4])K=await save(cs,changeEvent,mk[4],ME);
       d.close();toast('נשמר');if(mk[0]&&mk[0].id==null)location.hash=mk[0].patch.id;else route()}
     catch(x){if(x instanceof Conflict){await load().catch(()=>{});d.close();route();toast(x.message)}else er.textContent=(carDone?'פרטי הרכב נשמרו, אבל העלות לא. ':'')+x.message}
     finally{busy=b.disabled=false}};
@@ -233,13 +239,69 @@ function renew(c){
   const f=form('חידוש רישיון או ביטוח',sel('t','מה חודש',names,first)+inp('until','בתוקף עד',nxt(first),'type="date" required')+money('עלות, אם ידועה')+inp('paid','תאריך התשלום',today(),'type="date" required')+inp('by','חברה')+inp('ref','מספר פוליסה או מסמך')+filesIn(),async(v,f)=>{
     if(cur(v.t)&&v.until<=cur(v.t))throw new Error('התוקף החדש צריך להיות אחרי התוקף הקיים, '+dmy(cur(v.t)));
     const lic=v.t==='רישיון',k=lic?'lic':v.t.slice(6),p=lic?{lic:v.until}:{ins:{...c.ins,[k]:v.until}};if((c.hush||[]).includes(k))p.hush=c.hush.filter(x=>x!==k);
-    const name=lic?'רישיון רכב':v.t,pay=row(c,v.paid,lic?'רישיון':'ביטוח',name,num(v.sum)),i=pay?pay.add.i:crypto.randomUUID?.()||Date.now()+'-'+Math.random(),d=new Date((cur(v.t)||today())+'T12:00');if(cur(v.t))d.setDate(d.getDate()+1);
-    const ct={i,v:c.id,type:name,from:cur(v.t)?iso(d):today(),to:v.until,by:v.by.trim(),ref:v.ref.trim(),off:false},fl=[...f.elements.files?.files||[]];if(fl.length)ct.docs=await upload(ct,fl);
+    const name=lic?'רישיון רכב':v.t,pay=row(c,v.paid,lic?'רישיון':'ביטוח',name,num(v.sum),payOf(v)),i=pay?pay.add.i:crypto.randomUUID?.()||Date.now()+'-'+Math.random(),d=new Date((cur(v.t)||today())+'T12:00');if(cur(v.t))d.setDate(d.getDate()+1);
+    if(pay)pay.add.paid=v.paid;const ct={i,v:c.id,type:name,from:cur(v.t)?iso(d):today(),to:v.until,by:v.by.trim(),ref:v.ref.trim(),off:false},fl=[...f.elements.files?.files||[]];if(fl.length)ct.docs=await upload(ct,fl);
     return [{id:c.id,base:structuredClone(c),patch:p,contract:ct},pay]});
   f.elements.t.onchange=e=>f.elements.until.value=nxt(e.target.value);
 }
+/* ---------- fines, accidents and other events ---------- */
+const clip=(l,i,n)=>n||dc.ready?`<button class="clip ${n?'':'no'}" data-l="${l}" data-docs="${esc(i)}" title="${n?'מסמכים מצורפים':'צירוף מסמך'}" aria-label="${n?`מסמכים מצורפים: ${n}`:'צירוף מסמך'}">${CLIP}${n||'+'}</button>`:'';
+const carTx=v=>{const c=D.cars.find(x=>x.id===v);return c?`<button class="lnk" data-id="${esc(v)}">${esc(name(c))}</button> <bdi class="sub">${esc(v)}</bdi>`:'<span class="sub">לא משויך</span>'};
+const carBtns=()=>app.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>location.hash=b.dataset.id);
+const evTable=(l,all)=>!l.length?'<p class="sub">לא נרשמו דוחות או אירועים.</p>':`<div class="scr"><table class="ev"><thead><tr><th>תאריך</th>${all?'<th>רכב</th>':''}<th>סוג</th><th>פרטים</th><th>נהג</th><th>סכום</th><th>מצב</th><th>מה נשאר</th><th>מסמכים ועריכה</th></tr></thead><tbody>${[...l].sort((a,b)=>b.date.localeCompare(a.date)).map(e=>`<tr><td class="n">${dmy(e.date)}</td>${all?`<td>${carTx(e.v)}</td>`:''}<td>${esc(e.kind)}</td><td>${[e.what,e.by,e.ref&&"מס' "+e.ref].filter(Boolean).map(esc).join('<br>')}</td><td>${esc(e.driver)}</td><td class="n">${e.sum!=null?nis(e.sum):'–'}</td><td>${esc(e.state)||'לא עודכן'}${e.chDone?`<br><span class="sub">חויב ${dmy(e.chDone)}${e.chName?', '+esc(e.chName):''}</span>`:''}</td><td>${todoOf(e,today()).map(t=>`<div class="t${t.lvl}">${esc(t.text)}</div>`).join('')||'<span class="done">טופל</span>'}</td><td>${clip('events',e.i,(e.docs||[]).length)} <button class="lnk" data-ee="${esc(e.i)}">עריכה</button></td></tr>`).join('')}</tbody></table></div>`;
+function evBtns(v){app.querySelectorAll('[data-ne]').forEach(b=>b.onclick=()=>eventDlg(null,v));app.querySelectorAll('[data-ee]').forEach(b=>b.onclick=()=>eventDlg(b.dataset.ee));app.querySelectorAll('[data-docs]').forEach(b=>b.onclick=()=>docsDlg(b.dataset.docs,b.dataset.l))}
+const ef={kind:'',todo:''};
+function eventsPage(){
+  if(!K){location.hash='';return}
+  const all=K.events||[],td=e=>todoOf(e,today()),has=k=>all.filter(e=>td(e).some(t=>t.k===k)),pay=has('pay'),late=pay.filter(e=>td(e).some(t=>t.lvl===3)).length,ch=all.filter(e=>td(e).some(t=>t.k==='ch'&&t.lvl===2));
+  const boxes=[['pay','דוחות לתשלום',pay.length,late?`${late} אחרי המועד`:nis(sum(pay.map(e=>({sum:e.sum||0}))))],['ch','לחייב עובד או חברת כוח אדם',ch.length,nis(sum(ch.map(e=>({sum:e.sum||0}))))],['open','תאונות ואירועים פתוחים',has('open').length,''],['state','צריך לעדכן מצב',has('state').length,'']];
+  const l=all.filter(e=>(!ef.kind||e.kind===ef.kind)&&(!ef.todo||(ef.todo==='ch'?ch.includes(e):td(e).some(t=>t.k===ef.todo))));
+  app.innerHTML=`<div class="top"><h2>דוחות ואירועים</h2><button class="btn" data-ne>הוספת דוח או אירוע</button></div>
+  <div class="evs">${boxes.map(([k,t,n,s])=>`<button class="box" data-td="${k}" aria-pressed="${ef.todo===k}"><b>${n}</b><span>${t}</span><small>${s||'&nbsp;'}</small></button>`).join('')}</div>
+  <section class="box"><div class="top"><h3>${ef.todo?boxes.find(b=>b[0]===ef.todo)[1]:'כל הרישומים'} (${l.length})</h3><div class="acts">${ef.todo?'<button class="lnk" id="efx">הצגת הכול</button>':''}<select id="ek" aria-label="סוג"><option value="">כל הסוגים</option>${Object.keys(ESTATES).map(k=>`<option ${ef.kind===k?'selected':''}>${k}</option>`).join('')}</select></div></div>${evTable(l,true)}</section>`;
+  app.querySelectorAll('[data-td]').forEach(b=>b.onclick=()=>{ef.todo=ef.todo===b.dataset.td?'':b.dataset.td;eventsPage()});if($('efx'))$('efx').onclick=()=>{ef.todo='';eventsPage()};
+  $('ek').onchange=e=>{ef.kind=e.target.value;eventsPage()};evBtns('');carBtns();
+}
+/* a paid fine (or what an accident cost the company) is a cost too, with the same id */
+function eventDlg(i,v0=''){
+  const k=i?structuredClone(K.events.find(x=>x.i===i)):null,r=k&&K.rows.find(x=>x.i===i),cars=[...D.cars].sort((a,b)=>name(a).localeCompare(name(b),'he')),lb=c=>`${name(c)} ${c.id}`,c0=D.cars.find(c=>c.id===(k?k.v:v0)),x=k||{kind:'דוח',date:today(),driver:c0?.driver||'',state:'לתשלום'};
+  const f=form(k?'עריכת דוח או אירוע':'הוספת דוח או אירוע',sel('kind','סוג',Object.keys(ESTATES),x.kind)+sel('v','רכב',[...(c0?[]:['לבחור רכב']),...cars.map(lb)],c0?lb(c0):'לבחור רכב')+inp('date','תאריך האירוע',x.date,'type="date" required')+inp('driver','נהג',x.driver||'')+inp('ref','מספר דוח או תביעה',x.ref||'')+inp('by','מי הוציא / צד ג\'',x.by||'')+inp('what','מה קרה',x.what||'','wide')
+   +sel('state','מצב',['',...ESTATES[x.kind]],x.state||'')+inp('sum','סכום',x.sum??'','inputmode="decimal"')+inp('due','לשלם עד',x.due||'','type="date"')+inp('paid','תאריך התשלום',x.paid||'','type="date"')+payIn(k?r?.pay||(x.paid?'':undefined):undefined)
+   +sel('chTo','את מי מחייבים',['','העובד','חברת כוח האדם','לא לחייב'],x.chTo||'')+inp('chName','שם החברה או העובד',x.chName||'')+inp('chDone','תאריך החיוב',x.chDone||'','type="date"')+(k?'<div class="w"><button type="button" class="lnk t3" id="drop">מחיקת הרישום</button></div>':filesIn()),async(v,f)=>{
+    const c=cars.find(c=>lb(c)===v.v),fine=v.kind==='דוח';if(!c)throw new Error('צריך לבחור רכב');const s=k&&v.sum.trim()===String(k.sum??'')?k.sum??null:num(v.sum);
+    if(fine&&v.state==='שולם'&&!v.paid)throw new Error('צריך למלא תאריך תשלום');if(fine&&v.paid&&v.state==='לתשלום')throw new Error('יש תאריך תשלום, אז המצב צריך להיות "שולם"');if(v.paid&&s==null)throw new Error('צריך למלא סכום');
+    const old=(a,b)=>a&&a===b?a:a?past(a):'',n={...(k||{i:newId()}),v:c.id,kind:v.kind,date:old(v.date,k?.date),driver:v.driver.trim(),ref:v.ref.trim(),by:v.by.trim(),what:v.what.trim(),sum:s,due:fine?v.due:'',state:v.state,paid:old(v.paid,k?.paid),chTo:fine?v.chTo:'',chName:fine?v.chName.trim():'',chDone:fine?old(v.chDone,k?.chDone):''};
+    if(n.chDone&&!['העובד','חברת כוח האדם'].includes(n.chTo))throw new Error('צריך לבחור את מי חייבו');
+    const pay=payOf(v),what=[fine?'דוח':v.kind,n.what,n.ref].filter(Boolean).join(', ');let cost=null;
+    if(n.paid){const y=withPay({...(r||{i:n.i,what,kind:fine?'דוחות וקנסות':'אחר'}),v:n.v,date:r&&k&&n.paid===k.paid?r.date:n.paid,...(k&&same([k.kind,k.what,k.ref],[n.kind,n.what,n.ref])?{}:{what,kind:fine?'דוחות וקנסות':'אחר'}),sum:s},pay);if(!same(y,r))cost={set:y,...(r?{base:r}:{})}}
+    else if(r&&k.paid)cost={del:i};
+    if(!k){const fl=[...f.elements.files?.files||[]];if(fl.length)n.docs=await upload(n,fl,eDir(n.kind))}
+    return [null,null,null,null,same(n,k)&&!cost?null:{set:n,...(k?{base:k}:{}),...(cost?{cost}:{})}]});
+  const E=f.elements,w=()=>{const q=E.kind.value==='דוח';for(const x of ['due','chTo','chName','chDone'])E[x].closest('label').hidden=!q};
+  E.kind.onchange=()=>{E.state.innerHTML=['',...ESTATES[E.kind.value]].map(s=>`<option>${s}</option>`).join('');E.state.value=ESTATES[E.kind.value][0];w()};w();
+  E.v.onchange=()=>{if(!k){const c=cars.find(c=>lb(c)===E.v.value);E.driver.value=c?.driver||''}};
+  if(k)$('drop').onclick=()=>form('מחיקת רישום',`<p class="w">${esc(k.kind)}, ${dmy(k.date)}${k.what?', '+esc(k.what):''}</p><p class="w sub">${[r?`גם הסכום ${nis(r.sum)} יימחק מהעלויות.`:'',k.docs?.length?'המסמכים יוסרו מהדשבורד, והקבצים נשארים בשרפוינט.':''].filter(Boolean).join('<br>')}</p>`,()=>[null,null,null,null,{del:i,base:k,...(r?{cost:{del:i}}:{})}],'מחיקה');
+}
+/* ---------- payments: find a payment, see the card and the document, mark it closed in the books ---------- */
+const pf={q:'',kind:'',pay:'',open:''};
+const docsOf=i=>{for(const [l,a] of [['contracts',D.contracts],['services',D.services],['events',K.events]]){const k=(a||[]).find(x=>x.i===i);if(k)return {l,k}}return null};
+const payDate=r=>r.paid||r.date, dateTx=r=>r.paid||!/^o\d/.test(r.i)?dmy(payDate(r)):`${dmy(r.date)}<br><span class="sub">תחילת תוקף</span>`;
+const hay=r=>{const c=D.cars.find(x=>x.id===r.v),d=docsOf(r.i)?.k;return [r.v,(r.v||'').replace(/-/g,''),c?.nick,c?.model,c?.driver,r.kind,r.what,r.pay,r.sum,Math.round(r.sum),nis(r.sum),dmy(r.date),r.paid&&dmy(r.paid),d?.by,d?.ref,d?.type].filter(x=>x!=null).join(' ').toLowerCase()};
+function paysPage(){
+  if(!K){location.hash='';return}
+  const cards=[...new Set([...(K.pays||[]),...K.rows.map(r=>r.pay).filter(Boolean)])];
+  app.innerHTML=`<div class="top"><h2>תשלומים</h2></div><div class="cflt"><label class="q">חיפוש<input id="pq" type="search" value="${esc(pf.q)}" placeholder="מספר רכב, סכום, תאריך או ספק"></label>
+  <label>סוג<select data-pf="kind"><option value="">כל הסוגים</option>${KINDS.map(k=>`<option ${pf.kind===k?'selected':''}>${k}</option>`).join('')}</select></label><label>אמצעי תשלום<select data-pf="pay"><option value="">הכול</option>${cards.map(k=>`<option ${pf.pay===k?'selected':''}>${esc(k)}</option>`).join('')}<option value="-" ${pf.pay==='-'?'selected':''}>לא נרשם</option></select></label>
+  <label>הנהלת חשבונות<select data-pf="open">${[['','הכול'],['1','עוד לא נסגר'],['2','נסגר']].map(([v,t])=>`<option value="${v}" ${pf.open===v?'selected':''}>${t}</option>`).join('')}</select></label></div><section class="box" id="plist"></section>`;
+  const draw=()=>{const w=pf.q.toLowerCase().split(/\s+/).filter(Boolean),l=K.rows.filter(r=>(!pf.kind||r.kind===pf.kind)&&(!pf.pay||(pf.pay==='-'?!r.pay:r.pay===pf.pay))&&(!pf.open||(pf.open==='2')===!!r.book)&&(!w.length||(h=>w.every(x=>h.includes(x)))(hay(r)))).sort((a,b)=>payDate(b).localeCompare(payDate(a)));
+    $('plist').innerHTML=`<div class="top"><h3>${l.length} תשלומים, ${nis(sum(l))}</h3></div>${l.length?`<div class="scr"><table><thead><tr><th>תאריך תשלום</th><th>רכב</th><th>עבור</th><th>סכום</th><th>אמצעי תשלום</th><th>מסמך</th><th>הנהלת חשבונות</th></tr></thead><tbody>${l.slice(0,100).map(r=>{const d=docsOf(r.i);return `<tr><td class="n">${dateTx(r)}</td><td>${carTx(r.v)}</td><td>${esc(r.kind)}${r.what&&r.what!==r.kind?`<br><span class="sub">${esc(r.what)}</span>`:''}</td><td class="n"><b>${r.sum.toLocaleString('he-IL',{minimumFractionDigits:2,maximumFractionDigits:2})} ₪</b></td><td><button class="lnk" data-ec="${esc(r.i)}">${esc(r.pay)||'לא נרשם'}</button></td><td>${d?clip(d.l,r.i,(d.k.docs||[]).length):'–'}</td><td>${r.book?`<span class="done">נסגר</span> <span class="sub">${esc(r.book.who)}, ${dmy(r.book.at)}</span> <button class="lnk" data-bk="${esc(r.i)}">ביטול</button>`:`<button class="btn g0" data-bk="${esc(r.i)}">סימון כנסגר</button>`}</td></tr>`}).join('')}</tbody></table></div>${l.length>100?'<p class="sub">מוצגים 100 הראשונים. חיפוש מצמצם את הרשימה.</p>':''}`:'<p class="sub">לא נמצא תשלום מתאים.</p>'}`;
+    costBtns();carBtns();app.querySelectorAll('[data-docs]').forEach(b=>b.onclick=()=>docsDlg(b.dataset.docs,b.dataset.l));
+    app.querySelectorAll('[data-bk]').forEach(b=>b.onclick=async()=>{if(busy)return;busy=b.disabled=true;const r=K.rows.find(x=>x.i===b.dataset.bk),n={...r};if(r.book)delete n.book;else n.book={who:ME,at:today()};
+      try{K=await save(cs,changeCost,{set:n,base:r},ME);toast('נשמר')}catch(e){if(e instanceof Conflict)await load().catch(()=>{});toast(e.message)}finally{busy=false;if($('plist'))draw()}})};
+  $('pq').oninput=e=>{pf.q=e.target.value;draw()};app.querySelectorAll('[data-pf]').forEach(s=>s.onchange=()=>{pf[s.dataset.pf]=s.value;draw()});draw();
+}
 /* service history: a new row (i missing) or an existing one. A newer "טיפול" moves the vehicle's last service, as the button does */
-const sKind=t=>t==='טיפול'?t:['תאונה','תיעוד אחר'].includes(t)?'אחר':'תיקון';
+const sKind=t=>t==='טיפול'?t:t==='תיעוד אחר'?'אחר':'תיקון';
 function servicesBox(id){
   const l=(D.services||[]).filter(k=>k.v===id).sort((a,b)=>b.date.localeCompare(a.date)),ty=STYPES.filter(t=>l.some(k=>tagsOf(k).includes(t))),amt=k=>K.rows.find(r=>r.i===k.i)?.sum;
   const nw=`<button class="btn" id="news">${dc.ready?'הוספת שורה + קובץ':'הוספת שורה'}</button>`;
@@ -248,11 +310,11 @@ function servicesBox(id){
 function serviceDlg(c,i){
   const all=D.services||[],k=i?structuredClone(all.find(x=>x.i===i)):null,r=k&&K?.rows.find(x=>x.i===i),ty=[...new Set([...STYPES,...(k?[k.type]:[])])];
   const car=(rows,was,now)=>{const p={},s=svcAfter(c,rows,was,now);if(s)p.svc=s;if(now?.km>(c.km||0)&&now.km!==was?.km)p.km=now.km;return Object.keys(p).length?{id:c.id,base:structuredClone(c),patch:p}:null};
-  const f=form(k?'עריכת שורה':'הוספת שורה להיסטוריית השירות',sel('t','סוג',ty,k?.type||ty[0])+inp('date','תאריך',k?.date||today(),'type="date" required')+inp('by','מוסך או ספק',k?.by||'')+inp('km','קילומטראז\'',k?.km??'','inputmode="numeric"')+inp('what','מה נעשה',k?.what||'','wide')+(K?inp('sum','סכום, אם ידוע',r?.sum??'','inputmode="decimal"'):'')+(k?'<div class="w"><button type="button" class="lnk t3" id="drop">מחיקת השורה</button></div>':filesIn())+'<p class="w sub">שורה מסוג "טיפול" שהיא החדשה ביותר מעדכנת גם את תאריך הטיפול האחרון של הרכב.</p>',async(v,f)=>{
+  const f=form(k?'עריכת שורה':'הוספת שורה להיסטוריית השירות',sel('t','סוג',ty,k?.type||ty[0])+inp('date','תאריך',k?.date||today(),'type="date" required')+inp('by','מוסך או ספק',k?.by||'')+inp('km','קילומטראז\'',k?.km??'','inputmode="numeric"')+inp('what','מה נעשה',k?.what||'','wide')+(K?inp('sum','סכום, אם ידוע',r?.sum??'','inputmode="decimal"')+payIn(r?r.pay||'':undefined):'')+(k?'<div class="w"><button type="button" class="lnk t3" id="drop">מחיקת השורה</button></div>':filesIn())+'<p class="w sub">שורה מסוג "טיפול" שהיא החדשה ביותר מעדכנת גם את תאריך הטיפול האחרון של הרכב.</p>',async(v,f)=>{
     const n={...(k||{i:newId(),v:c.id}),date:past(v.date),type:v.t,by:v.by.trim(),km:num(v.km),what:v.what.trim()},s=K?r&&v.sum.trim()===String(r.sum)?r.sum:num(v.sum):null,w=n.what||n.type;
     if(v.t==='תיעוד אחר'&&!n.what)throw new Error('צריך לכתוב מה מתועד');
-    if(!k){const fl=[...f.elements.files?.files||[]];if(fl.length)n.docs=await upload(n,fl,sDir(n.type));return [null,s==null?null:{add:{i:n.i,v:c.id,date:n.date,kind:sKind(n.type),what:w,sum:s}},null,{list:'services',add:n,car:car([...all,n],null,n)}]}
-    let cost=null;if(K){if(s==null){if(r)cost={del:i}}else{const x={...(r||{i,v:c.id}),date:!r||n.date!==k.date?n.date:r.date,kind:!r||n.type!==k.type?sKind(n.type):r.kind,what:!r||n.what!==k.what?w:r.what,sum:s};if(!same(x,r))cost={set:x,...(r?{base:r}:{})}}}
+    if(!k){const fl=[...f.elements.files?.files||[]];if(fl.length)n.docs=await upload(n,fl,sDir(n.type));return [null,s==null?null:{add:withPay({i:n.i,v:c.id,date:n.date,kind:sKind(n.type),what:w,sum:s},payOf(v))},null,{list:'services',add:n,car:car([...all,n],null,n)}]}
+    let cost=null;if(K){if(s==null){if(r)cost={del:i}}else{const x=withPay({...(r||{i,v:c.id}),date:!r||n.date!==k.date?n.date:r.date,kind:!r||n.type!==k.type?sKind(n.type):r.kind,what:!r||n.what!==k.what?w:r.what,sum:s},payOf(v));if(!same(x,r))cost={set:x,...(r?{base:r}:{})}}}
     return [null,cost,null,{list:'services',id:i,base:k,patch:Object.fromEntries(['type','date','by','km','what'].map(x=>[x,n[x]])),car:car(all.map(x=>x.i===i?n:x),k,n)}]});
   if(k)$('drop').onclick=()=>{const p=car(all.filter(x=>x.i!==i),k,null);
     form('מחיקת שורה',`<p class="w">${esc(k.type)}, ${dmy(k.date)}${k.what?', '+esc(k.what):''}</p><p class="w sub">${[r?`גם הסכום ${nis(r.sum)} יימחק מהעלויות.`:'',k.docs?.length?'המסמכים יוסרו מהדשבורד, והקבצים נשארים בשרפוינט.':'',p?.patch.svc?`תאריך הטיפול האחרון של הרכב ישתנה ל-${p.patch.svc.last?dmy(p.patch.svc.last):'ריק'}.`:''].filter(Boolean).join('<br>')}</p>`,()=>[null,r?{del:i}:null,null,{list:'services',id:i,base:k,drop:true,car:p}],'מחיקה')};
@@ -263,16 +325,16 @@ function service(c){
     past(v.date);const done=v.state==='טיפול בוצע',n=num(v.sum),km=num(v.km),ns={...s,state:done?'':v.state,note:v.note.trim()||(done?'':s.note)||'',last:done&&v.date>(s.last||'')?v.date:s.last};
     // the odometer of the last service; a newer service without a reading clears the old one, so the next one is not computed from it
     if(done&&v.date>=(s.last||'')){if(km)ns.km=km;else if(v.date>(s.last||''))delete ns.km}
-    return [{id:c.id,base:structuredClone(c),patch:{...(km&&km>(c.km||0)?{km}:{}),svc:ns}},...(pay=>[pay,null,done?{list:'services',add:{i:pay?pay.add.i:newId(),v:c.id,date:v.date,type:'טיפול',by:v.by.trim(),km,what:v.note.trim()}}:null])(row(c,v.date,'טיפול',v.note.trim()||'טיפול',n))]});
+    return [{id:c.id,base:structuredClone(c),patch:{...(km&&km>(c.km||0)?{km}:{}),svc:ns}},...(pay=>[pay,null,done?{list:'services',add:{i:pay?pay.add.i:newId(),v:c.id,date:v.date,type:'טיפול',by:v.by.trim(),km,what:v.note.trim()}}:null])(row(c,v.date,'טיפול',v.note.trim()||'טיפול',n,payOf(v)))]});
 }
 /* one form for a new cost (r null) and for an existing row. The vehicle can be changed too, and may be empty; litres only for fuel */
 const NOCAR='לא משויך לרכב';
 function costDlg(r,v0=''){
   const cars=[...D.cars].sort((a,b)=>name(a).localeCompare(name(b),'he')),lb=c=>`${name(c)} ${c.id}`,of=v=>{const c=D.cars.find(x=>x.id===v);return c?lb(c):NOCAR};
-  const f=form(r?'עריכת עלות':'הוספת עלות',sel('v','רכב',[NOCAR,...cars.map(lb)],of(r?r.v:v0))+sel('kind','סוג',KINDS,r?.kind||'תיקון')+inp('date','תאריך',r?.date||today(),'type="date" required')+inp('sum','סכום',r?.sum??'','inputmode="decimal" required')+inp('lit','ליטרים',r?.lit??'','inputmode="decimal"')+inp('what','פירוט',r?.what||'','wide')
+  const f=form(r?'עריכת עלות':'הוספת עלות',sel('v','רכב',[NOCAR,...cars.map(lb)],of(r?r.v:v0))+sel('kind','סוג',KINDS,r?.kind||'תיקון')+inp('date','תאריך',r?.date||today(),'type="date" required')+inp('sum','סכום',r?.sum??'','inputmode="decimal" required')+inp('lit','ליטרים',r?.lit??'','inputmode="decimal"')+payIn(r?r.pay||'':undefined)+inp('paid','תאריך התשלום, אם שונה',r?.paid||'','type="date"')+inp('what','פירוט',r?.what||'','wide')
    +(r?.check?`<label class="ck w"><input type="checkbox" name="ok">בדקתי, להסיר את הסימון "${esc(r.check)}"</label>`:'')+(r?'<div class="w"><button type="button" class="lnk t3" id="drop">מחיקת הרישום</button></div>':''),v=>{
     const s=r&&v.sum.trim()===String(r.sum)?r.sum:num(v.sum),l=v.kind!=='דלק'?null:r&&v.lit.trim()===String(r.lit??'')?r.lit??null:num(v.lit),car=cars.find(c=>lb(c)===v.v)?.id||'';if(s==null)throw new Error('צריך להזין סכום');
-    const n={...(r||{i:newId()}),v:car,date:r&&v.date===r.date?r.date:past(v.date),kind:v.kind,what:v.what.trim(),sum:s};if(l==null)delete n.lit;else n.lit=l;if(v.ok)delete n.check;
+    const n={...(r||{i:newId()}),v:car,date:r&&v.date===r.date?r.date:past(v.date),kind:v.kind,what:v.what.trim(),sum:s};if(l==null)delete n.lit;else n.lit=l;const py=payOf(v);if(py)n.pay=py;else delete n.pay;if(v.paid)n.paid=v.paid===r?.paid?v.paid:past(v.paid);else delete n.paid;if(v.ok)delete n.check;
     return [null,!r?{add:n}:same(n,r)?null:{set:n,base:r},null,!r&&car&&['טיפול','תיקון'].includes(n.kind)?{list:'services',add:{i:n.i,v:car,date:n.date,type:n.kind,by:'',km:null,what:n.what}}:null]});
   const w=()=>f.elements.lit.closest('label').hidden=f.elements.kind.value!=='דלק';f.elements.kind.onchange=w;w();
   if(r)$('drop').onclick=()=>delCost(r);
@@ -296,13 +358,13 @@ function editCar(c){
 /* ---------- start ---------- */
 new ResizeObserver(()=>document.documentElement.style.setProperty('--hd',document.querySelector('header').offsetHeight+'px')).observe(document.querySelector('header'));
 let tt;function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,5000)}
-function route(){const h=decodeURIComponent(location.hash.slice(1));document.querySelectorAll('[data-go]').forEach(b=>b.dataset.go===h?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));h==='costs'?costs():h==='photos'?photosPage():h?card(h):home()}
+function route(){const h=decodeURIComponent(location.hash.slice(1));document.querySelectorAll('[data-go]').forEach(b=>b.dataset.go===h?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));h==='costs'?costs():h==='events'?eventsPage():h==='pays'?paysPage():h==='photos'?photosPage():h?card(h):home()}
 addEventListener('hashchange',()=>{if(D){route();scrollTo(0,0)}});document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>location.hash=b.dataset.go);
 // the title: back to the main screen, all vehicles
 $('ttl').onclick=()=>{if(!D)return;Object.assign(st,{f:'',cat:null,q:'',off:false});if(location.hash.length>1)location.hash='';else{home();scrollTo(0,0)}};
 async function load(){
   const r=await fs.read();let k=null;if(cs)try{k=await cs.read()}catch(e){if(![403,404].includes(e.status))throw e;cs=null}
-  D=r.doc;TF=r.tag;K=k&&k.doc;TC=k&&k.tag;$('navc').hidden=!K;
+  D=r.doc;TF=r.tag;K=k&&k.doc;TC=k&&k.tag;$('navc').hidden=!K;document.querySelectorAll('[data-k]').forEach(b=>b.hidden=!K);
   $('asof').textContent=demo?`טיוטה. הנתונים מאודו, נכון ל-${dmy(D.asof)}. שינויים לא נשמרים אחרי סגירת הדף`:'עודכן '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});
 }
 async function poll(){if(busy||document.hidden||$('dlg').open)return;try{if(await fs.tag()!==TF||(cs&&await cs.tag()!==TC)){await load();if(!$('dlg').open)route()}}catch(e){$('asof').textContent='אין חיבור לשרפוינט, ייתכן שהנתונים לא עדכניים'}}
