@@ -105,7 +105,7 @@ function changePhoto(doc,ch,who,at){
    | {id, base, patch, car} edits a row | {id, base, drop: true, car} deletes it. `car` is a change for changeCar, in the same save. A file is never deleted */
 const KN={type:'סוג',from:'מתאריך',to:'עד תאריך',by:'חברה',ref:'מספר',off:'בוטל'};
 /* the service history is a list of the same kind (list: 'services'): {i, v, date, type, by, km, what, docs}. An added row may carry `car` too */
-const SN={type:'סוג',date:'תאריך',by:'מוסך או ספק',km:'קילומטראז\'',what:'מה נעשה'};
+const SN={type:'סוג',date:'תאריך',by:'מוסך או ספק',km:'קילומטראז\'',what:'מה נעשה',parts:'פירוט'};
 function changeContract(doc,ch,who,at){
   doc=structuredClone(doc);const L=ch.list==='services'?'services':'contracts',N=L==='services'?SN:KN,F=L==='services'?'service':'contract';doc[L]=doc[L]||[];
   if(ch.add){const k=ch.add;if(!doc.cars.some(c=>c.id===k.v))throw new Error('הרכב לא נמצא בקובץ');if(!doc[L].some(x=>x.i===k.i)){if(ch.car)doc=changeCar(doc,ch.car,who,at);doc[L].push(k);doc.log.push({at,who,id:k.v,field:F,old:null,new:k})}return doc}
@@ -114,7 +114,7 @@ function changeContract(doc,ch,who,at){
     const keys=ch.drop?[...Object.keys(N),'docs']:Object.keys(ch.patch).filter(f=>!same(ch.patch[f],ch.base[f])),bad=keys.filter(f=>!same(k[f]??null,ch.base[f]??null)&&!(ch.patch&&same(k[f],ch.patch[f])));if(bad.length)throw new Conflict(bad);
     if(ch.car)doc=changeCar(doc,ch.car,who,at);const n=doc[L].find(x=>x.i===ch.id);
     if(ch.drop){doc[L]=doc[L].filter(x=>x!==n);doc.log.push({at,who,id:k.v,field:F,old:n,new:null});return doc}
-    const t=n.type,say=(f,v)=>`${t}, ${N[f]}: ${v===true?'כן':v===false?'לא':v||'ריק'}`;
+    const t=n.type,say=(f,v)=>`${t}, ${N[f]}: ${v===true?'כן':v===false?'לא':Array.isArray(v)?v.map(p=>p.t).join(', ')||'ריק':v||'ריק'}`;
     for(const f of keys)if(!same(n[f],ch.patch[f])){doc.log.push({at,who,id:k.v,field:F,old:say(f,n[f]),new:say(f,ch.patch[f])});n[f]=ch.patch[f]}
     return doc}
   k.docs=k.docs||[];
@@ -141,6 +141,22 @@ const cleanName=s=>s.replace(/[\\/:*?"<>|#%\u0000-\u001f\u200e\u200f\u202a-\u202
 // a manufacturer item whose first time has come by age or odometer. Only for the timing belt: it is changed once in years and is not in the records
 const beltDue=(c,i,today)=>{const r=(c.road||'').split('-'),from=r[0]?`${r[0]}-${(r[1]||'1').padStart(2,'0')}-01`:c.year?`${c.year}-12-31`:'';
   return i.k==='timing_belt'&&!!((i.km&&c.km>=i.km)||(i.months&&from&&addMonths(from,i.months)<=today))};
+/* Every dated odometer reading of a vehicle: photos of the panel, services, and changes of the number itself. One a day; a lower one than before is left out */
+function readings(c,doc){
+  const o={},add=(d,km)=>{if(d&&km>0)o[d]=Math.max(o[d]||0,km)};
+  for(const p of doc.photos||[])if(p.v===c.id)add(p.date,p.km);
+  for(const s of doc.services||[])if(s.v===c.id)add(s.date,s.km);
+  for(const l of doc.log||[])if(l.id===c.id&&l.field==='km'&&!(doc.log||[]).some(x=>x.at===l.at&&x.id===l.id&&x.field==='photo'))add(l.at.slice(0,10),+l.new);
+  if(c.kmAt)add(c.kmAt,c.km);
+  const out=[];for(const d of Object.keys(o).sort())if(!out.length||o[d]>=out.at(-1).km)out.push({date:d,km:o[d]});return out;
+}
+/* km per litre between the first and the last reading of the past year, 25 days apart or more. Fuel is known by month, so a part of a month takes its share of the days.
+   months: [{k: '2026-11', s: money, l: litres}]. null when the readings go past the invoices or the answer is not possible for a vehicle */
+function kmUse(reads,months,today){
+  const end=months.length?addDays(addMonths(months.at(-1).k+'-01',1),-1):'',r=reads.filter(x=>x.date>=addMonths(today,-13)&&x.date<=end),a=r[0],b=r.at(-1);if(!a||daysTo(b.date,a.date)<25)return null;
+  let l=0,s=0;for(const m of months){const f=m.k+'-01',n=addMonths(f,1),days=daysTo(n,f),q=Math.max(0,daysTo(n<b.date?n:b.date,f>a.date?f:a.date));l+=m.l*q/days;s+=m.s*q/days}
+  const km=b.km-a.km,x=l?km/l:0;return x>=1&&x<=40?{km,kmL:x,perKm:s/km,from:a.date,to:b.date}:null;
+}
 const KIND={tyre:'צמיגים',dash:'לוח מחוונים',car:'הרכב',other:'אחר'};
 function monthOf(date){return +date.slice(8)<=5?addMonths(date.slice(0,8)+'01',-1).slice(0,7):date.slice(0,7)}
 function shots(c,photos,today){
@@ -182,4 +198,4 @@ const demoDocs=()=>{const m={};return {ready:true,put:async f=>{const i='d'+Obje
 const demoPhotos=()=>({put:b=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=no;f.readAsDataURL(b)}),url:async s=>s});
 /* The draft: changes stay in this page only. */
 function demoStore(doc){let v=1;return {async tag(){return v},async read(){return {doc:structuredClone(doc),tag:v}},async write(d,t){if(t!==v)return false;doc=structuredClone(d);v++;return true}}}
-if(typeof module!=='undefined')module.exports={changeEvent,todoOf,svcAfter,tagsOf,testOf,nextKm,dotYear,graphStore,graphPhotos,beltDue,addMonths,items,level,changeCar,changeCost,changePhoto,changeContract,datesAfter,docDir,cleanName,graphDocs,shots,monthOf,save,demoStore,Conflict};
+if(typeof module!=='undefined')module.exports={readings,kmUse,changeEvent,todoOf,svcAfter,tagsOf,testOf,nextKm,dotYear,graphStore,graphPhotos,beltDue,addMonths,items,level,changeCar,changeCost,changePhoto,changeContract,datesAfter,docDir,cleanName,graphDocs,shots,monthOf,save,demoStore,Conflict};
