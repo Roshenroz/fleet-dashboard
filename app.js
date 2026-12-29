@@ -3,10 +3,13 @@ let D=null, K=null, fs=null, cs=null, ph=null, dc=null, TF=null, TC=null, ME='',
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'), today=()=>iso(new Date());
 const dmy=s=>s?s.split('-').reverse().map(Number).join('.'):'', nis=n=>Math.round(n).toLocaleString('he-IL')+' ₪', sum=a=>a.reduce((t,r)=>t+r.sum,0);
 const KINDS=['טיפול','תיקון','ביטוח','רישיון','דלק','כביש 6','דוחות וקנסות','רכישה והעברת בעלות','אחר'], BUY='רכישה והעברת בעלות';
+/* columns of the main screen the viewer folded; kept in this browser only */
+const folded=new Set((()=>{try{return JSON.parse(localStorage.getItem('fleet-folded'))||[]}catch{return []}})()),foldCol=k=>{folded.has(k)?folded.delete(k):folded.add(k);try{localStorage.setItem('fleet-folded',JSON.stringify([...folded]))}catch{}};
 const st={by:'cat',f:'',cat:null,q:'',off:false}, its=c=>items(c,today());
 const who=x=>x.k==='lic'?D.owners.lic:x.k==='reg'?D.owners.test:x.k==='svc'?D.owners.svc:D.owners.ins;
 const left=x=>x.now?x.name:x.lvl===1?'חסר תאריך':x.hush?'לא לחדש':x.days<0?(x.days===-1?'עבר אתמול':`עבר לפני ${-x.days} ימים`):x.days===0?'היום':x.days===1?'מחר':x.days<=60?`עוד ${x.days} ימים`:'תקין';
-const F={late:['פג תוקף',c=>its(c).some(x=>x.lvl===3&&x.k!=='svc'),1],soon:['מסתיים תוך 30 יום',c=>its(c).some(x=>x.lvl===2&&x.k!=='svc'),1],svc:['לטיפול במוסך',c=>its(c).some(x=>x.k==='svc'&&x.lvl>1),1],miss:['חסרים תאריכים',c=>its(c).some(x=>x.lvl===1),0],'':['רכבים פעילים',()=>true,0]};
+const due=(c,n)=>its(c).some(x=>x.lvl>=n&&x.k!=='svc'&&x.k!=='reg'&&!x.hush);      // a licence or an insurance to renew; the test is apart
+const F={test:['נדרש טסט',c=>testOf(c,today())?.state==='needed',1],soon:['לחידוש רישיון או ביטוח',c=>due(c,2),1],svc:['לטיפול במוסך',c=>its(c).some(x=>x.k==='svc'&&x.lvl>1),1],miss:['חסרים תאריכים',c=>its(c).some(x=>x.lvl===1),0],'':['רכבים פעילים',()=>true,0]};
 const worst=l=>l.length?l.reduce((a,b)=>b.lvl>a.lvl||(b.lvl===a.lvl&&(b.date||'9')<(a.date||'9'))?b:a):null;
 /* the order of the list: licence and insurance before service */
 const rank=c=>Math.max(0,...its(c).map(x=>x.lvl<2?x.lvl:x.k==='svc'?x.lvl:x.lvl+2));
@@ -49,14 +52,17 @@ function home(){
   const gk=c=>st.by==='color'?paint(c):st.by==='cost'?'מהיקר לזול':st.by==='nick'?(c.nick?'עם כינוי':'עוד בלי כינוי'):c.cat, groups=st.by==='cat'?cats:st.by==='nick'?['עם כינוי','עוד בלי כינוי']:[...new Set(rows.map(gk))].sort((a,b)=>!a-!b||rows.filter(c=>gk(c)===a).length-rows.filter(c=>gk(c)===b).length);
   if(st.by==='cost')rows.sort((a,b)=>yCost(b)-yCost(a));
   if(st.by==='nick')rows.sort((a,b)=>name(a).localeCompare(name(b),'he'));
+  const many=new Set(rows.map(gk)).size>1,isF=k=>many&&!st.f&&!q&&folded.has(st.by+':'+k)&&rows.some(c=>gk(c)===k);
   const small=(k,col)=>{const n=N(k);return `<button class="dial" data-f="${k}" aria-pressed="${!st.off&&st.f===k}">${dial(act.length?n/act.length:0,n?col:'var(--ok)',n,'רכבים')}${F[k][0]}</button>`};
-  app.innerHTML=`<div class="clu">${small('late','var(--bad)')}${small('soon','var(--warn)')}<button class="dial big" data-f="" aria-pressed="${!st.off&&!st.f}">${dial(act.length?ok/act.length:0,'var(--ok)',ok,`מתוך ${act.length}`)}רכבים תקינים</button>${small('svc','var(--warn)')}${small('miss','var(--blue)')}</div>
+  app.innerHTML=`<div class="clu">${small('test','var(--bad)')}${small('soon',act.some(c=>due(c,3))?'var(--bad)':'var(--warn)')}<button class="dial big" data-f="" aria-pressed="${!st.off&&!st.f}">${dial(act.length?ok/act.length:0,'var(--ok)',ok,`מתוך ${act.length}`)}רכבים תקינים</button>${small('svc','var(--warn)')}${small('miss','var(--blue)')}</div>
   <div class="flt"><input id="q" type="search" placeholder="כינוי, צבע, נהג או מספר" aria-label="חיפוש" value="${esc(st.q)}"><div class="chips"><button data-c="*" aria-pressed="${st.cat==null}">כל הקטגוריות</button>${cats.map(k=>`<button data-c="${esc(k)}" aria-pressed="${st.cat===k}">${esc(k)||'ללא קטגוריה'} (${hit.filter(c=>c.cat===k).length})</button>`).join('')}</div>
   <label class="by">סידור <select id="by">${Object.entries({cat:'לפי קטגוריה',color:'לפי צבע',nick:'לפי כינוי',...(K?{cost:'לפי עלות השנה'}:{})}).map(([k,t])=>`<option value="${k}" ${st.by===k?'selected':''}>${t}</option>`).join('')}</select></label>
   <button class="lnk" id="off">${st.off?'חזרה לרכבים הפעילים':`ירדו מהכביש (${D.cars.length-act.length})`}</button><button class="btn" id="add">רכב חדש</button></div>
-  <div class="${new Set(rows.map(gk)).size>1?'board':''}">${groups.map(k=>{const g=rows.filter(c=>gk(c)===k),bad=g.filter(c=>level(c,today())>1).length;return g.length?`<section><div class="cat"><h2>${st.by==='color'&&k?`<i class="sw" style="background:${PAINT[k]}"></i>`:''}${esc(k)||(st.by==='color'?'צבע לא רשום':'ללא קטגוריה')}</h2><span class="cnt">${g.length===1?'רכב אחד':g.length+' רכבים'}${bad?bad===1?', אחד דורש טיפול':`, ${bad} דורשים טיפול`:''}</span></div><div class="grid">${g.map(tile).join('')}</div></section>`:''}).join('')||'<p>אין רכבים שמתאימים לסינון.</p>'}</div>`;
+  <div class="${many?'board':''} ${groups.some(isF)?'fd':''}">${groups.map(k=>{const g=rows.filter(c=>gk(c)===k),bad=g.filter(c=>level(c,today())>1).length,fo=isF(k);return g.length?`<section class="${fo?'fo':''}"><div class="cat">${many?`<button class="fb" data-fo="${esc(st.by+':'+k)}" aria-expanded="${!fo}" title="${fo?'פתיחת העמודה':'קיפול העמודה'}" aria-label="${fo?'פתיחה':'קיפול'}: ${esc(k)||'ללא קטגוריה'}"></button>`:''}<h2>${st.by==='color'&&k?`<i class="sw" style="background:${PAINT[k]}"></i>`:''}${esc(k)||(st.by==='color'?'צבע לא רשום':'ללא קטגוריה')}</h2><span class="cnt">${g.length===1?'רכב אחד':g.length+' רכבים'}${bad?bad===1?', אחד דורש טיפול':`, ${bad} דורשים טיפול`:''}</span></div>${fo?'':`<div class="grid">${g.map(tile).join('')}</div>`}</section>`:''}).join('')||'<p>אין רכבים שמתאימים לסינון.</p>'}</div>`;
   app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{st.f=b.dataset.f;st.off=false;st.cat=null;home()});
   app.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{st.cat=b.dataset.c==='*'?null:b.dataset.c;home()});
+  app.querySelectorAll('[data-fo]').forEach(b=>b.onclick=()=>{const k=b.dataset.fo;foldCol(k);home();[...app.querySelectorAll('[data-fo]')].find(x=>x.dataset.fo===k)?.focus()});
+  app.querySelectorAll('.fo .cat').forEach(c=>c.onclick=e=>{if(!e.target.closest('button'))c.querySelector('button').click()});
   app.querySelectorAll('.car').forEach(b=>b.onclick=()=>location.hash=b.dataset.id);
   $('q').oninput=e=>{st.q=e.target.value;const p=e.target.selectionStart;home();$('q').focus();$('q').setSelectionRange(p,p)};
   $('by').onchange=e=>{st.by=e.target.value;home();$('by').focus()};
@@ -185,7 +191,7 @@ function insightsPage(){
   const T={3:['דחוף',x=>x.m===3,COL[3]],2:['לשים לב',x=>x.m===2,COL[2]],0:['תקינים',x=>!x.m,COL[0]],1:['חסר מידע',x=>x.miss,'var(--blue)']},N=k=>X.filter(T[k][1]).length,link=c=>`<button class="lnk" data-h="${esc(c.id)}">${esc(name(c))}</button>`,lk=c=>link(c)+(act.filter(x=>name(x)===name(c)).length>1?` <span class="sub">(${esc(c.driver)||`<bdi>${esc(c.id)}</bdi>`})</span>`:''),some=l=>l.slice(0,4).map(x=>lk(x.c)).join(', ')+(l.length>4?` ועוד ${l.length-4}`:'');
   const o=[],add=(lvl,t)=>o.push(`<li class="l${lvl}">${t}</li>`),cnt=(l,one,many)=>l.length===1?one:`${l.length} ${many}`;
   const exp=X.filter(x=>its(x.c).some(i=>i.lvl===3&&i.k!=='svc'&&i.k!=='reg'&&!i.hush)),soon=X.filter(x=>its(x.c).some(i=>i.lvl===2&&i.k!=='svc'&&i.k!=='reg'&&!i.hush)),test=X.filter(x=>testOf(x.c,t0).state==='needed'),gar=X.filter(x=>its(x.c).some(i=>i.k==='svc'&&i.lvl>1));
-  if(exp.length)add(3,`רישיון או ביטוח שפג: ${some(exp)}`);if(test.length)add(3,`נדרש טסט: ${some(test)}`);if(soon.length)add(2,`רישיון או ביטוח שמסתיים תוך 30 יום: ${some(soon)}`);if(gar.length)add(2,`לטיפול במוסך: ${some(gar)}`);
+  if(exp.length)add(3,`רישיון או ביטוח שלא חודש בזמן: ${some(exp)}`);if(test.length)add(3,`נדרש טסט: ${some(test)}`);if(soon.length)add(2,`רישיון או ביטוח שמסתיים תוך 30 יום: ${some(soon)}`);if(gar.length)add(2,`לטיפול במוסך: ${some(gar)}`);
   let fd='',ct='';
   if(K){const all=byMonth(R.filter(r=>r.kind==='דלק'),'').slice(-12),av=mean(all.map(x=>x.s)),la=all.at(-1),up=la&&av?la.s/av-1:0,hi=X.filter(x=>x.f.up>.2).sort((a,b)=>b.f.up-a.f.up),op=sum(X.map(x=>({sum:x.op}))),tot=sum(X.map(x=>({sum:x.s}))),top=[...X].sort((a,b)=>b.s-a.s).slice(0,3),cm=byMonth(R.filter(r=>r.kind!==BUY&&r.date.slice(0,7)<=lastFuel()),lastFuel()).slice(-12);
     if(op)add(2,`<button class="lnk" data-h="events">${op===1?'דוח או אירוע אחד מחכה':op+' דוחות ואירועים מחכים'} לטיפול</button>`);
