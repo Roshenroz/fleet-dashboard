@@ -60,12 +60,15 @@ function changeCar(doc,ch,who,at){
   return doc;
 }
 /* The licence or insurance date of a vehicle after its rows changed: {lic} / {ins} / null. It moves only if a changed row had set it, or ends later */
+const TEST='טסט לרכב';      // a row of a test: `from` is the day it was done, no `to`
 function datesAfter(c,rows,was,now){
   const at=t=>t==='רישיון רכב'?c.lic||'':c.ins?.[t.slice(6)]||'',known=t=>t==='רישיון רכב'||/^ביטוח /.test(t)&&INS.includes(t.slice(6));let out=null;
   for(const t of new Set([was?.type,now?.type].filter(t=>t&&known(t)))){
     const last=rows.filter(k=>k.v===c.id&&k.type===t&&!k.off).map(k=>k.to).filter(Boolean).sort().at(-1)||'',cur=at(t);
     const nxt=was&&was.type===t&&!was.off&&was.to&&was.to===cur?last:last>cur&&now?.type===t&&!now.off&&now.to===last?last:cur;
     if(nxt!==cur){out=out||{};if(t==='רישיון רכב')out.lic=nxt;else out.ins={...(out.ins||c.ins),[t.slice(6)]:nxt}}}
+  if(was?.type===TEST||now?.type===TEST){const cur=c.test||'',last=rows.filter(k=>k.v===c.id&&k.type===TEST&&!k.off).map(k=>k.from).filter(Boolean).sort().at(-1)||'';
+    if(was?.type===TEST&&!was.off&&was.from===cur&&last!==cur||now?.type===TEST&&!now.off&&now.from===last&&last>cur)out={...(out||{}),test:last}}
   return out;
 }
 /* {add: row}, {set: row} (replaces the row with that id, or adds it) or {del: row id}. The row id makes a repeated save harmless. */
