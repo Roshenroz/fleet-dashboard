@@ -101,6 +101,12 @@ function changePhoto(doc,ch,who,at){
     if(p.km&&c.km&&p.km<c.km&&p.date>=(c.kmAt||''))throw new Error(`הקילומטראז' נמוך מהאחרון שנרשם (${c.km.toLocaleString('en')})`);
     doc.photos.push(p);doc.log.push({at,who,id:p.v,field:'photo',old:null,new:brief(p)});
     if(p.km&&p.date>=(c.kmAt||'')&&p.km!==c.km){doc.log.push({at,who,id:p.v,field:'km',old:c.km??null,new:p.km});c.km=p.km}if(p.km&&p.date>=(c.kmAt||''))c.kmAt=p.date}
+  else if(ch.set){const p=doc.photos.find(x=>x.i===ch.set.i),n=ch.set;if(!p)throw new Error('התמונה לא נמצאה בקובץ');if(same(p,n))return doc;if(!same(p,ch.base))throw new Conflict(['photo']);
+    // the odometer follows when this picture had set it, or when it is now the latest reading
+    const c=doc.cars.find(x=>x.id===p.v),mine=!!p.km&&p.km===c?.km&&p.date===c?.kmAt;
+    if(c&&n.km&&!mine&&c.km&&n.km<c.km&&n.date>=(c.kmAt||''))throw new Error(`הקילומטראז' נמוך מהאחרון שנרשם (${c.km.toLocaleString('en')})`);
+    doc.photos=doc.photos.map(x=>x===p?n:x);doc.log.push({at,who,id:p.v,field:'photo',old:brief(p),new:brief(n)});
+    if(c&&n.km&&(mine||n.date>=(c.kmAt||''))){if(n.km!==c.km){doc.log.push({at,who,id:p.v,field:'km',old:c.km??null,new:n.km});c.km=n.km}c.kmAt=n.date}}
   else{const p=doc.photos.find(x=>x.i===ch.del);if(p){doc.photos=doc.photos.filter(x=>x!==p);doc.log.push({at,who,id:p.v,field:'photo',old:brief(p),new:null})}}
   return doc;
 }
@@ -119,10 +125,10 @@ function changeContract(doc,ch,who,at){
     if(ch.drop){doc[L]=doc[L].filter(x=>x!==n);doc.log.push({at,who,id:k.v,field:F,old:n,new:null});return doc}
     const t=n.type,say=(f,v)=>`${t}, ${N[f]}: ${v===true?'כן':v===false?'לא':Array.isArray(v)?v.map(p=>p.t).join(', ')||'ריק':v||'ריק'}`;
     for(const f of keys)if(!same(n[f],ch.patch[f])){doc.log.push({at,who,id:k.v,field:F,old:say(f,n[f]),new:say(f,ch.patch[f])});n[f]=ch.patch[f]}
-    return doc}
-  k.docs=k.docs||[];
-  for(const d of ch.docs||[])if(!k.docs.some(x=>x.src===d.src)){k.docs.push(d);doc.log.push({at,who,id:k.v,field:'doc',old:null,new:`${d.n} (${k.type})`})}
-  const d=k.docs.find(x=>x.src===ch.del);if(d){k.docs=k.docs.filter(x=>x!==d);doc.log.push({at,who,id:k.v,field:'doc',old:`${d.n} (${k.type})`,new:null})}
+    if(!ch.docs?.length)return doc}
+  const g=doc[L].find(x=>x.i===ch.id);g.docs=g.docs||[];      // the row again: a change of the vehicle made a new copy of the file
+  for(const d of ch.docs||[])if(!g.docs.some(x=>x.src===d.src)){g.docs.push(d);doc.log.push({at,who,id:g.v,field:'doc',old:null,new:`${d.n} (${g.type})`})}
+  const d=g.docs.find(x=>x.src===ch.del);if(d){g.docs=g.docs.filter(x=>x!==d);doc.log.push({at,who,id:k.v,field:'doc',old:`${d.n} (${k.type})`,new:null})}
   return doc;
 }
 const docDir=t=>/בעלות|הורדה מהכביש/.test(t)?'רכישה ומכירה':/ביטוח|פנסים|דרכים שירותי/.test(t)?'ביטוח':/רישיון|טסט|משרד התחבורה/.test(t)?'רישיון':'אחר';
