@@ -24,12 +24,15 @@ function items(c,today){
   add('חובה','ביטוח חובה',c.ins?.['חובה'],true);
   for(const n of INS.slice(1))add(n,'ביטוח '+n,c.ins?.[n],false);
   const s=c.svc||{};
-  if(s.state==='בטיפול')out.push({k:'svc',name:'בטיפול עכשיו',date:'',days:null,lvl:2,now:true});
+  if(s.state==='בטיפול')out.push({k:'svc',name:'בטיפול במוסך',date:'',days:null,lvl:2,now:true});
   else if(s.state==='צריך טיפול')out.push({k:'svc',name:'צריך טיפול',date:'',days:null,lvl:3,now:true});
   else if(s.every){add('svc','טיפול',s.last?addMonths(s.last,s.every):'',true);
     // whichever comes first, date or odometer
     const n=nextKm(c),l=n&&c.km?n-c.km:null,lvl=l==null||l>KMWARN?0:l<=0?3:2,x=out.at(-1);
     if(lvl>x.lvl||(lvl&&x.lvl===1))out[out.length-1]={k:'svc',name:l<=0?`עבר ב-${(-l).toLocaleString('en')} ק"מ`:`עוד ${l.toLocaleString('en')} ק"מ`,date:'',days:null,lvl,now:true}}
+  // a service that was booked (svc.plan): it calms a passed date until that day, and asks again when the day went by
+  if(s.plan&&s.state!=='בטיפול'){const x=out.at(-1)?.k==='svc'?out.pop():null,d=daysTo(s.plan,today),t=s.plan.split('-').reverse().join('/');
+    out.push({k:'svc',name:d<0?`המועד עבר: ${t}`:`נקבע ל-${t}`,date:'',days:null,lvl:d<0?3:x?.lvl>1||d<=WARN?2:0,now:true})}
   return out;
 }
 /* The yearly test, apart from the licence (the fee). state: needed / unconfirmed (done here, the registry still says passed) / soon / done / none.
@@ -132,7 +135,7 @@ function svcAfter(c,rows,was,now){
   const s=c.svc||{},cur=s.last||'',T='טיפול',set=was?.type===T&&was.date===cur,l=rows.filter(r=>r.v===c.id&&r.type===T).sort((a,b)=>b.date.localeCompare(a.date))[0];
   if(!set&&!(now?.type===T&&now.date>=cur))return null;
   const n={...s,last:l?.date||'',note:l?.what||''};if(l?.km)n.km=l.km;else if(!(l&&l.date===cur&&!(was?.i===l.i&&was.km)))delete n.km;
-  if(now?.type===T&&now.date>cur)n.state='';
+  if(now?.type===T&&now.date>cur){n.state='';delete n.plan}
   return same(n,s)?null:n;
 }
 const cleanName=s=>s.replace(/[\\/:*?"<>|#%\u0000-\u001f\u200e\u200f\u202a-\u202e]/g,' ').replace(/\s+/g,' ').replace(/^[ .]+|[ .]+$/g,'').slice(-120)||'מסמך';
