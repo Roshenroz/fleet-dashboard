@@ -557,9 +557,11 @@ document.addEventListener('click',e=>{if(e.target.closest('#back'))return goBack
 $('ttl').onclick=()=>{if(!D)return;Object.assign(st,{f:'',cat:null,q:'',off:false});if(location.hash.length>1)location.hash='';else{home();scrollTo(0,0)}};
 async function load(){
   const r=await fs.read();let k=null;if(cs)try{k=await cs.read()}catch(e){if(![403,404].includes(e.status))throw e;cs=null}
-  D=r.doc;TF=r.tag;K=k&&k.doc;TC=k&&k.tag;$('navc').hidden=!K;document.querySelectorAll('[data-k]').forEach(b=>b.hidden=!K);
+  D=r.doc;TF=r.tag;K=k&&k.doc;TC=k&&k.tag;$('navc').hidden=!K;$('export').hidden=false;document.querySelectorAll('[data-k]').forEach(b=>b.hidden=!K);
   $('asof').textContent=demo?`טיוטה. הנתונים מאודו, נכון ל-${dmy(D.asof)}. שינויים לא נשמרים אחרי סגירת הדף`:'עודכן '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});
 }
+/* export to Excel or PDF, starting from what is open now */
+$('export').onclick=()=>{const a=here().split('/');XP.open({title:'צי רכבים',first:{costs:'costs',events:'events',pays:'costs',insights:'dates'}[a[0]]||'cars',asof:$('asof').textContent,sets:exportSets(D,K,today())})};
 async function poll(){if(busy||document.hidden||$('dlg').open)return;try{if(await fs.tag()!==TF||(cs&&await cs.tag()!==TC)){await load();if(!$('dlg').open)route()}}catch(e){$('asof').textContent='אין חיבור לשרפוינט, ייתכן שהנתונים לא עדכניים'}}
 function gate(m,login){app.innerHTML=`<div class="box"><p>${esc(m)}</p>${login?'<button class="btn" id="login">כניסה עם Microsoft</button>':''}</div>`;if(login)$('login').onclick=login}
 async function start(){
