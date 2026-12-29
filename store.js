@@ -82,7 +82,7 @@ function changeEvent(doc,ch,who,at){
 /* what still has to be done about an event: [{lvl, text}], lvl as in items() */
 const ESTATES={'דוח':['לתשלום','שולם','הוסב לנהג','בערעור','בוטל'],'תאונה':['בטיפול','אצל הביטוח','נסגר'],'אירוע אחר':['פתוח','נסגר']}, EDONE=['שולם','הוסב לנהג','בוטל','נסגר'];
 function todoOf(e,today){
-  const o=[],d=e.due?e.due.split('-').reverse().map(Number).join('.'):'';
+  const o=[],d=e.due?e.due.split('-').reverse().join('/'):'';
   if(!e.state)o.push({k:'state',lvl:1,text:'צריך לעדכן מצב'});
   else if(e.kind==='דוח'&&e.state==='לתשלום')o.push({k:'pay',lvl:!e.due?1:e.due<today?3:e.due<=addDays(today,7)?2:1,text:!e.due?'לתשלום, חסר מועד אחרון':e.due<today?`מועד התשלום עבר ב-${d}`:`לתשלום עד ${d}`});
   else if(!EDONE.includes(e.state))o.push({k:'open',lvl:1,text:e.state});
