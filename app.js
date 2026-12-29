@@ -507,7 +507,8 @@ const up1=()=>trail.length>1?trail.at(-2):here().split('/').slice(0,-1).join('/'
 const instead=h=>{trail.pop();location.replace('#'+h)};
 const goBack=()=>trail.length>1?history.back():location.hash=up1();
 /* "back" and where we are. p: [[title, page]], the last one is this page */
-const crumb=p=>`<nav class="crumb np" aria-label="מיקום"><button class="btn g0" id="back">→ ${up1()?'חזרה':'לכל הרכבים'}</button>${p.length>1?`<span>${p.map(([n,h],i)=>i<p.length-1?`<button class="lnk" data-h="${esc(h)}">${esc(n)}</button>`:`<b>${esc(n)}</b>`).join(' / ')}</span>`:''}</nav>`;
+/* where we are: written in the light row under the header, beside "חזרה" */
+const crumb=p=>{$('crs').innerHTML=p.length>1?p.map(([n,h],i)=>i<p.length-1?`<button class="lnk" data-h="${esc(h)}">${esc(n)}</button>`:`<b>${esc(n)}</b>`).join(' / '):'';return ''};
 /* a click on a column's title sorts and filters by it. What a cell counts as: data-v (for the filter) and data-o (for the order), else its text.
    The choice is kept for each page while the site is open. Long tables show 30 rows until asked for all */
 const TS={},LONG=30,DT=/^(\d{1,2})\/(\d{1,2})\/(\d{4})/,NM=/^[+\-]?[\d,]*\.?\d+\s*(₪|%|\D{1,4})?(\s*\(.*\))?$/;
@@ -550,7 +551,7 @@ function gridOn(tb){
 }
 new MutationObserver(()=>{if(popped&&!popped.isConnected)pop0();app.querySelectorAll('.scr>table:not([data-t]):not(#plan)').forEach(gridOn)}).observe(app,{childList:true,subtree:true});
 document.addEventListener('click',e=>{if(popped&&!e.target.closest('#pop'))pop0()});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&popped){const h=popped;pop0();h.firstChild?.focus()}});
-function route(){const h=here(),[a,b,k]=h.split('/');if(!trail.length){const s=history.state?.trail;trail=s?.at(-1)===h?s:[h];keep()}document.querySelectorAll('[data-go]').forEach(x=>x.dataset.go===a?x.setAttribute('aria-current','page'):x.removeAttribute('aria-current'));a==='costs'?costs(b):a==='insights'?insightsPage():a==='events'?eventsPage():a==='pays'?paysPage():a==='photos'?photosPage():b==='driver'?driverPage(a):a?card(a,b,k):home();}
+function route(){const h=here(),[a,b,k]=h.split('/');if(!trail.length){const s=history.state?.trail;trail=s?.at(-1)===h?s:[h];keep()}$('crs').innerHTML='';$('sub').hidden=!h&&trail.length<2;document.querySelectorAll('[data-go]').forEach(x=>x.dataset.go===a?x.setAttribute('aria-current','page'):x.removeAttribute('aria-current'));a==='costs'?costs(b):a==='insights'?insightsPage():a==='events'?eventsPage():a==='pays'?paysPage():a==='photos'?photosPage():b==='driver'?driverPage(a):a?card(a,b,k):home();}
 addEventListener('hashchange',()=>{if(!D)return;const h=here(),s=history.state?.trail,old=s?.at(-1)===h;pos[spot()]=scrollY;pop0();if(old)trail=s;else{trail=[...trail.slice(-40),h];keep()}route();scrollTo(0,old?pos[spot()]||0:0)});
 document.addEventListener('click',e=>{if(e.target.closest('#back'))return goBack();const b=e.target.closest('[data-h]');if(b)location.hash=b.dataset.h});document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>location.hash=b.dataset.go);
 // the title: back to the main screen, all vehicles
@@ -562,7 +563,8 @@ async function load(){
 }
 /* export to Excel or PDF, starting from what is open now */
 $('export').onclick=()=>{const a=here().split('/');XP.open({title:'צי רכבים',first:{costs:'costs',events:'events',pays:'costs',insights:'dates'}[a[0]]||'cars',asof:$('asof').textContent,sets:exportSets(D,K,today())})};
-async function poll(){if(busy||document.hidden||$('dlg').open)return;try{if(await fs.tag()!==TF||(cs&&await cs.tag()!==TC)){await load();if(!$('dlg').open)route()}}catch(e){$('asof').textContent='אין חיבור לשרפוינט, ייתכן שהנתונים לא עדכניים'}}
+$('refresh').onclick=async()=>{if(!D)return location.reload();if(busy||$('dlg').open)return;const b=$('refresh');b.disabled=true;try{await load();$('net').textContent='';route()}catch(e){$('net').textContent='הרענון נכשל: '+e.message}b.disabled=false};
+async function poll(){if(busy||document.hidden||$('dlg').open)return;try{const n=await fs.tag()!==TF||(cs&&await cs.tag()!==TC);$('net').textContent='';if(n){await load();if(!$('dlg').open)route()}}catch(e){$('net').textContent='אין חיבור לשרפוינט, ייתכן שהנתונים לא עדכניים'}}
 function gate(m,login){app.innerHTML=`<div class="box"><p>${esc(m)}</p>${login?'<button class="btn" id="login">כניסה עם Microsoft</button>':''}</div>`;if(login)$('login').onclick=login}
 async function start(){
   if(demo){fs=demoStore(DEMO.fleet);cs=DEMO.costs?demoStore(DEMO.costs):null;ph=demoPhotos();dc=demoDocs();ME='טיוטה';await load();return route()}
@@ -570,7 +572,7 @@ async function start(){
   const m=new msal.PublicClientApplication({auth:{clientId:C.clientId,authority:'https://login.microsoftonline.com/'+C.tenantId,redirectUri:C.redirectUri},cache:{cacheLocation:'localStorage'}}),go=()=>m.loginRedirect({scopes:C.scopes});
   try{await m.initialize();const r=await m.handleRedirectPromise();if(r?.account)m.setActiveAccount(r.account)}catch(e){return gate('הכניסה לא הצליחה: '+e.message,go)}
   const a=m.getActiveAccount()||m.getAllAccounts()[0];if(!a)return gate('כדי לראות את הדשבורד נכנסים עם חשבון ה-Microsoft של החברה.',go);
-  m.setActiveAccount(a);ME=a.name||a.username;$('who').textContent=ME;
+  m.setActiveAccount(a);ME=a.name||a.username;$('who').innerHTML=`${esc(ME)} · <button id="out">יציאה</button>`;$('out').onclick=()=>m.logoutRedirect();
   const token=async()=>{try{return (await m.acquireTokenSilent({scopes:C.scopes,account:a})).accessToken}catch(e){if($('dlg').open)throw new Error('הכניסה פגה. כדאי להעתיק את מה שנכתב ולרענן את הדף');await m.acquireTokenRedirect({scopes:C.scopes,account:a});throw e}};
   fs=graphStore(C,C.fleetId,'cars',token);cs=C.costsId?graphStore(C,C.costsId,'rows',token):null;
   ph=graphPhotos(C,token);dc=graphDocs(C,token);
