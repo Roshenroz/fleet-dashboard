@@ -12,6 +12,8 @@ const STEP=10000, KMWARN=1000, nextKm=c=>c.svc?.km&&c.svc.every!==0?c.svc.km+(c.
 function dotYear(s,today){const n=String(s??'').trim(),y=+today.slice(0,4);if(!n)return null;
   if(/^\d{4}$/.test(n)){if(+n>=2000&&+n<=y)return +n;const w=+n.slice(0,2),d=2000+ +n.slice(2);if(w>=1&&w<=53&&d<=y)return d}
   throw new Error('שנת הצמיגים: שנה כמו 2023, או 4 הספרות של קוד DOT')}
+/* a test was recorded here after the day the registry says the licence passed: orange, it waits for the registry */
+const testedAfter=c=>[c.test||'',c.gov?.test||''].sort().at(-1)>c.gov.lic;
 /* Everything that is watched on one vehicle. lvl: 3 passed or needed now, 2 within 30 days, 1 no date, 0 fine */
 function items(c,today){
   if(c.off)return [];
@@ -20,7 +22,7 @@ function items(c,today){
     const days=daysTo(date,today);out.push({k,name,date,days,lvl:h?0:days<0?3:days<=WARN?2:0,hush:h})};
   add('lic','רישיון',c.lic,true);
   // shown as the test (testOf): the Ministry of Transport's registry says the licence has passed, whatever was typed here (a fee paid without a test)
-  if(c.gov?.lic&&c.gov.lic<today&&c.gov.lic<(c.lic||'9')&&!(c.hush||[]).includes('lic'))out.push({k:'reg',name:'טסט',date:c.gov.lic,days:daysTo(c.gov.lic,today),lvl:3,hush:false});
+  if(c.gov?.lic&&c.gov.lic<today&&c.gov.lic<(c.lic||'9')&&!(c.hush||[]).includes('lic'))out.push({k:'reg',name:'טסט',date:c.gov.lic,days:daysTo(c.gov.lic,today),lvl:testedAfter(c)?2:3,hush:false});
   add('חובה','ביטוח חובה',c.ins?.['חובה'],true);
   for(const n of INS.slice(1))add(n,'ביטוח '+n,c.ins?.[n],false);
   const s=c.svc||{};
@@ -36,11 +38,11 @@ function items(c,today){
   return out;
 }
 /* The yearly test, apart from the licence (the fee). state: needed / unconfirmed (done here, the registry still says passed) / soon / done / none.
-   The colours agree with items(): red only with its 'reg' item or a licence that passed */
+   The colours agree with items(): red with its 'reg' item (orange when unconfirmed) or a licence that passed */
 function testOf(c,today){
   if(c.off)return null;if((c.hush||[]).includes('lic'))return {state:'hush',lvl:0,last:'',next:''};
   const last=[c.test||'',c.gov?.test||''].sort().at(-1),reg=items(c,today).some(x=>x.k==='reg'),next=reg?c.gov.lic:c.gov?.lic||c.lic||'';
-  if(reg)return {state:last>c.gov.lic?'unconfirmed':'needed',lvl:3,last,next};
+  if(reg)return testedAfter(c)?{state:'unconfirmed',lvl:2,last,next}:{state:'needed',lvl:3,last,next};
   const d=next?daysTo(next,today):null;
   if(d!=null&&d<=WARN&&last<addMonths(next,-6))return {state:d<0?'needed':'soon',lvl:d<0?3:2,last,next};
   return {state:last?'done':'none',lvl:last?0:1,last,next};
